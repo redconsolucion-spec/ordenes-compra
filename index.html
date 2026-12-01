@@ -154,6 +154,10 @@ details.oc .body{padding:0 16px 16px;border-top:1px solid var(--line)}
 </header>
 
 <div class="wrap">
+  <div id="avisoInstalar" class="aviso edit hidden" style="margin-bottom:14px">
+    <span>Instala la app en tu pantalla de inicio para abrirla como cualquier otra app.</span>
+    <span style="display:flex;gap:8px"><button class="btn sec sm" data-act="ocultarInstalar">Ahora no</button><button class="btn sm" data-act="instalar">Instalar</button></span>
+  </div>
   <div id="avisoRespaldo" class="aviso hidden" style="margin-bottom:14px">
     <span id="avisoRespaldoTxt"></span>
     <button class="btn sm" data-act="respaldoRapido">Respaldar ahora</button>
@@ -870,6 +874,22 @@ function renderTodo() {
   $('subNeg').textContent = n.nombre || 'Compras a proveedores';
   renderProductos(); renderProveedores(); pintarForm(); renderHistorial();
 }
+// ---------- instalar como app ----------
+let promptInstalar = null;
+const esApp = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); promptInstalar = e;
+  if (!esApp() && sessionStorage.getItem('ocultarInstalar') !== '1') $('avisoInstalar').classList.remove('hidden');
+});
+window.addEventListener('appinstalled', () => { promptInstalar = null; $('avisoInstalar').classList.add('hidden'); aviso('App instalada en tu pantalla de inicio'); });
+acciones.instalar = async () => {
+  if (!promptInstalar) return aviso('Usa el menú de Chrome para instalarla', 'err');
+  promptInstalar.prompt();
+  try { await promptInstalar.userChoice; } catch (e) {}
+  promptInstalar = null; $('avisoInstalar').classList.add('hidden');
+};
+acciones.ocultarInstalar = () => { try { sessionStorage.setItem('ocultarInstalar', '1'); } catch (e) {} $('avisoInstalar').classList.add('hidden'); };
+
 $('btnCompartir').classList.toggle('hidden', !puedeCompartir());
 if (puedeCompartir()) $('btnDescargar').classList.add('sec');
 renderTodo();

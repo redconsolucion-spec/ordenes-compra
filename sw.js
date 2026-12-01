@@ -1,6 +1,6 @@
 // Service worker: permite abrir la app sin internet.
 // Al cambiar la app, sube el número de versión para limpiar la caché vieja.
-const CACHE = 'oc-v1';
+const CACHE = 'oc-v2';
 const APP = [
   './',
   './index.html',
