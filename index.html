@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#164F42">
+<title>Órdenes de Compra</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-48.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Órdenes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&family=Space+Mono&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+/* VOICE: mismo PDV de Mi Tiendita: herramienta de mostrador, sobria y rápida, ahora en el celular.
+   IDEA: la pantalla de venta del PDV hecha orden de compra: buscador grande, partidas, panel de totales.
+   PICTURE: la orden en captura es la pantalla; paneles blancos y totales grandes en Barlow.
+   COLOUR and TYPE: variables del styles.css del PDV (verde #1F6F5C, ámbar, rojo); Inter + Barlow Condensed + Space Mono.
+   LAYOUT: topbar blanca, una columna, barra de pestañas verde fija abajo (sin teclas F). */
+:root{color-scheme:light;--bg:#F2F4F1;--surface:#FFFFFF;--ink:#1C231F;--ink-soft:#5C665F;--line:#DDE3DC;--accent:#1F6F5C;--accent-dark:#164F42;--accent-soft:#E4F0EC;--amber:#D98E04;--amber-dark:#A66600;--danger:#B3402C;--radius:10px;--font-ui:'Inter',system-ui,sans-serif;--font-num:'Barlow Condensed','Arial Narrow',sans-serif;--font-mono:'Space Mono',ui-monospace,monospace;--nav-h:62px;--safe:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-ui);font-size:15px;line-height:1.45;min-height:100vh;padding-bottom:calc(var(--nav-h) + var(--safe) + 20px);overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font-family:var(--font-ui)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hidden{display:none!important}
+/* topbar */
+.topbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));background:var(--surface);border-bottom:1px solid var(--line)}
+.topbar__brand{display:flex;align-items:center;gap:10px}
+.topbar__mark{width:38px;height:38px;flex:none;display:grid;place-items:center;background:var(--accent);color:#fff;font-family:var(--font-num);font-weight:700;font-size:15px;border-radius:8px}
+.topbar h1{font-size:16px;margin:0;font-weight:600;line-height:1.2}
+.topbar__sub{margin:0;font-size:11px;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar__status{font-size:12px;color:var(--ink-soft);display:flex;align-items:center;gap:6px;white-space:nowrap;border:0;background:none;cursor:pointer;min-height:44px;padding:0 6px;border-radius:6px}
+.topbar__status:hover{background:var(--accent-soft)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--danger);display:inline-block}.dot.ok{background:var(--accent)}.dot.warn{background:var(--amber)}
+/* layout */
+.wrap{max-width:860px;margin:0 auto;padding:14px 14px 0}
+section{display:flex;flex-direction:column;gap:14px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.panel h2{font-size:11px;font-weight:600;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em;margin:0 0 12px}
+label{display:block;font-size:11px;font-weight:600;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em;margin-bottom:5px}
+input,select,textarea{width:100%;min-height:46px;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:16px;background:var(--surface);color:var(--ink)}
+textarea{min-height:0;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+#inProd{border:2px solid var(--accent);padding:13px 14px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.row>.f{flex:1 1 220px}.row>.s{flex:1 1 100px}
+.muted{color:var(--ink-soft);font-size:12px}
+/* botones */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--accent);color:#fff;border:1px solid var(--accent);padding:10px 16px;border-radius:8px;font-size:15px;font-weight:600;cursor:pointer;min-height:46px;white-space:nowrap;text-decoration:none}
+.btn:hover{background:var(--accent-dark);border-color:var(--accent-dark)}
+.btn.sec{background:var(--bg);color:var(--ink);border-color:var(--line)}.btn.sec:hover{background:var(--line)}
+.btn.del{background:var(--surface);color:var(--danger);border-color:var(--line)}.btn.del:hover{background:#FBEDEA}
+.btn.sm{min-height:40px;padding:6px 12px;font-size:13px}
+.actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.actions .wide{grid-column:1/-1;min-height:52px;font-size:16px}
+.chk{display:flex;gap:10px;align-items:center;font-size:14px;font-weight:500;color:var(--ink);text-transform:none;letter-spacing:0;margin:12px 0 0;min-height:44px;cursor:pointer}
+.chk input{width:22px;height:22px;min-height:0;accent-color:var(--accent);flex:none}
+.msg{font-size:12px;font-weight:600;color:var(--accent-dark);min-height:18px;margin-top:6px}
+.msg.warn{color:var(--amber-dark)}
+.aviso{background:#FFF4DD;border:1px solid #F0D9A8;color:var(--amber-dark);border-radius:8px;padding:10px 12px;font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.aviso.edit{background:var(--accent-soft);border-color:#BFD9D0;color:var(--accent-dark)}
+/* etiquetas */
+.tag{display:inline-flex;font-family:var(--font-mono);font-size:11px;padding:1px 6px;border-radius:5px;background:var(--accent-soft);color:var(--accent-dark);white-space:nowrap;vertical-align:1px}
+.sku{font-family:var(--font-mono);font-size:11px;color:var(--ink-soft)}
+.st{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;white-space:nowrap;padding:2px 8px;border-radius:5px;background:var(--bg);border:1px solid var(--line)}
+.st i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.st0{--c:var(--amber)}.st1{--c:#6FA597}.st2{--c:var(--accent)}.st3{--c:var(--ink-soft);text-decoration:line-through;color:var(--ink-soft)}
+.empty{text-align:center;color:var(--ink-soft);padding:28px 12px;font-size:13px}
+/* partidas de la orden */
+.ln{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.ln__nm{font-weight:600;line-height:1.3}
+.ln__imp{font-family:var(--font-num);font-size:20px;font-weight:700;white-space:nowrap;text-align:right}
+.ln__ctl{grid-column:1/-1;display:flex;gap:8px;align-items:center}
+.ln__ctl span{font-size:11px;font-weight:600;color:var(--ink-soft);text-transform:uppercase}
+.ln__ctl input{flex:1 1 0;width:auto;min-height:42px;padding:6px 10px;text-align:right;font-family:var(--font-num);font-size:19px;font-weight:600}
+.ln__x{flex:none;width:42px;height:42px;border:1px solid var(--line);background:var(--surface);color:var(--danger);border-radius:8px;font-size:16px;cursor:pointer}
+/* totales */
+.tot{margin-top:4px;padding-top:8px}
+.trow{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--ink-soft);padding:3px 0}
+.trow strong{font-family:var(--font-num);font-size:17px;font-weight:600;color:var(--ink);white-space:nowrap}
+.trow--total{align-items:baseline;border-top:1px solid var(--line);margin-top:4px;padding-top:12px}
+.trow--total span{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.trow--total strong{font-size:34px;font-weight:700;line-height:1}
+/* listas */
+.item{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.item .b{display:flex;gap:6px}
+.item__nm{font-weight:600}
+.num{font-family:var(--font-num);font-size:16px;font-weight:600;white-space:nowrap}
+/* historial */
+#listaOC{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+details.oc{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+details.oc[open]{border-color:var(--accent)}
+details.oc summary{list-style:none;cursor:pointer;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+details.oc summary::-webkit-details-marker{display:none}
+.oc__f{font-family:var(--font-mono);font-size:12px;color:var(--ink-soft)}
+.oc__p{font-weight:600;line-height:1.25}
+.oc__t{font-family:var(--font-num);font-size:24px;font-weight:700;white-space:nowrap;text-align:right}
+.oc__m{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--ink-soft)}
+details.oc .body{padding:0 16px 16px;border-top:1px solid var(--line)}
+.t{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:8px}
+.t th{text-align:left;padding:8px 4px;color:var(--ink-soft);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid var(--line)}
+.t td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+.t .n{text-align:right;font-family:var(--font-num);font-size:16px;white-space:nowrap}
+.t th.n{font-family:var(--font-ui);font-size:11px}
+.oc__acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:12px}
+.resumen{font-family:var(--font-num);font-size:18px;font-weight:600;margin-top:10px}
+.resumen span{font-family:var(--font-ui);font-size:11px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em;font-weight:600;margin-right:6px}
+/* pestañas abajo */
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;background:var(--accent-dark);padding-bottom:var(--safe)}
+.tabs button{flex:1 1 0;height:var(--nav-h);border:0;border-right:1px solid rgba(255,255,255,.12);background:transparent;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:10.5px;font-weight:600;cursor:pointer;opacity:.82;padding:0 2px}
+.tabs button:last-child{border-right:0}
+.tabs button.on{background:var(--accent);opacity:1}
+.tabs svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.toast{position:fixed;left:50%;bottom:calc(var(--nav-h) + var(--safe) + 14px);transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;width:max-content;max-width:90vw;text-align:center;z-index:20}
+.toast.show{opacity:1}.toast.err{background:var(--danger)}
+@media(max-width:520px){.hide-sm{display:none}.topbar__status b{display:none}}
+@media(min-width:900px){.wrap{padding-top:22px}}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+/* impresión */
+#print{display:none}
+@media print{
+  .topbar,.wrap,.tabs,.toast{display:none!important}
+  #print{display:block;color:#000;font:12px/1.4 var(--font-ui)}
+  body{background:#fff;padding:0}
+  @page{margin:14mm}
+}
+#print h2{margin:0;font-size:20px}
+#print .hd{display:flex;justify-content:space-between;gap:20px;border-bottom:2px solid #1F6F5C;padding-bottom:8px;margin-bottom:10px}
+#print .two{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:12px}
+#print .box{border:1px solid #999;padding:8px;border-radius:4px}
+#print table{width:100%;border-collapse:collapse}
+#print th,#print td{border-bottom:1px solid #bbb;color:#000;font-size:12px;padding:5px 4px;text-align:left}
+#print .num{text-align:right;font-family:inherit;font-size:12px;font-weight:400}
+#print .ptot{margin-left:auto;width:260px;margin-top:10px}
+#print .ptot td{border:0}
+#print .ptot .big td{font-weight:700;font-size:15px;border-top:2px solid #000}
+#print .firmas{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:60px;text-align:center}
+#print .firmas div{border-top:1px solid #000;padding-top:4px}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar__brand">
+    <div class="topbar__mark">OC</div>
+    <div><h1>Órdenes de compra</h1><p class="topbar__sub" id="subNeg">Compras a proveedores</p></div>
+  </div>
+  <button class="topbar__status" data-tabgo="ajustes" aria-label="Estado del respaldo"><i class="dot" id="dotResp"></i><b id="txtResp">Respaldo</b></button>
+</header>
+
+<div class="wrap">
+  <div id="avisoRespaldo" class="aviso hidden" style="margin-bottom:14px">
+    <span id="avisoRespaldoTxt"></span>
+    <button class="btn sm" data-act="respaldoRapido">Respaldar ahora</button>
+  </div>
+
+  <!-- NUEVA ORDEN -->
+  <section id="tab-orden">
+    <div id="bannerEdit" class="aviso edit hidden">
+      <span>Editando <b id="editFolio"></b>. Al guardar se actualiza esa misma orden.</span>
+      <button class="btn sec sm" data-act="cancelarEdicion">Cancelar</button>
+    </div>
+
+    <div class="panel">
+      <div class="grid">
+        <div>
+          <label for="selProv">Proveedor *</label>
+          <select id="selProv"></select>
+          <div id="infoProv" class="muted" style="margin-top:4px"></div>
+        </div>
+        <div><label for="fecha">Fecha</label><input id="fecha" type="date"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <label for="inProd">Agregar producto</label>
+      <input id="inProd" list="dlProd" placeholder="Nombre o SKU del producto…" autocomplete="off" enterkeyhint="next">
+      <datalist id="dlProd"></datalist>
+      <div class="row" style="margin-top:8px;flex-wrap:nowrap">
+        <div class="s"><input id="inCant" type="number" inputmode="decimal" value="1" min="0" step="any" placeholder="Cant." aria-label="Cantidad"></div>
+        <div class="s"><input id="inPrecio" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Precio" aria-label="Precio" enterkeyhint="done"></div>
+        <button class="btn" data-act="agregar" style="flex:none">+ Agregar</button>
+      </div>
+      <div id="msgProd" class="msg"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Partidas</h2>
+      <div id="tbItems"></div>
+      <div class="tot" id="tbTot"></div>
+    </div>
+
+    <div class="panel">
+      <label for="notas">Notas (opcional)</label>
+      <textarea id="notas" rows="2" placeholder="Condiciones de entrega, forma de pago…"></textarea>
+    </div>
+
+    <div class="actions">
+      <button class="btn wide" data-act="guardarOrden" id="btnGuardar">Guardar orden</button>
+      <button class="btn sec" data-act="imprimirActual">Imprimir / PDF</button>
+      <button class="btn sec" data-act="excelActual">Excel</button>
+      <button class="btn del" data-act="vaciarOrden">Vaciar</button>
+    </div>
+  </section>
+
+  <!-- HISTORIAL -->
+  <section id="tab-historial" class="hidden">
+    <div class="panel">
+      <h2>Historial</h2>
+      <input id="buscaOC" type="search" placeholder="Buscar folio, proveedor o producto…">
+      <div class="row" style="margin-top:8px;flex-wrap:nowrap">
+        <div class="f"><select id="filtroSt" aria-label="Estado"><option value="">Todos los estados</option></select></div>
+        <button class="btn sec" data-act="excelTodo" style="flex:none">Exportar Excel</button>
+      </div>
+      <div id="resumenOC" class="resumen"></div>
+    </div>
+    <div id="listaOC"></div>
+  </section>
+
+  <!-- PRODUCTOS -->
+  <section id="tab-productos" class="hidden">
+    <div class="panel">
+      <h2 id="tituloProd">Nuevo producto</h2>
+      <label for="pNom">Nombre *</label><input id="pNom">
+      <div class="row" style="margin-top:10px;flex-wrap:nowrap">
+        <div class="s"><label for="pSku">SKU / código</label><input id="pSku"></div>
+        <div class="s"><label for="pPrecio">Precio base</label><input id="pPrecio" type="number" inputmode="decimal" min="0" step="0.01"></div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn f" data-act="guardarProd" id="btnProd">Agregar al catálogo</button>
+        <button class="btn sec hidden" data-act="cancelarProd" id="btnProdCancel">Cancelar</button>
+      </div>
+      <p class="muted" style="margin:10px 0 0">El ID (P-001, P-002…) se asigna solo y nunca se reutiliza. No se permiten nombres ni SKU repetidos; se ignoran mayúsculas, acentos y espacios ("Cemento 50 kg" = "cemento 50kg").</p>
+    </div>
+    <div class="panel">
+      <h2>Catálogo</h2>
+      <input id="buscaProd" type="search" placeholder="Buscar en el catálogo…">
+      <div id="listaProd"></div>
+    </div>
+  </section>
+
+  <!-- PROVEEDORES -->
+  <section id="tab-proveedores" class="hidden">
+    <div class="panel">
+      <h2 id="tituloProv">Nuevo proveedor</h2>
+      <div class="grid">
+        <div><label for="vNom">Nombre / empresa *</label><input id="vNom"></div>
+        <div><label for="vCont">Contacto</label><input id="vCont"></div>
+        <div><label for="vTel">Teléfono</label><input id="vTel" type="tel"></div>
+        <div><label for="vMail">Email</label><input id="vMail" type="email"></div>
+        <div><label for="vRfc">RFC</label><input id="vRfc" autocapitalize="characters"></div>
+        <div><label for="vDir">Dirección</label><input id="vDir"></div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn f" data-act="guardarProv" id="btnProv">Agregar proveedor</button>
+        <button class="btn sec hidden" data-act="cancelarProv" id="btnProvCancel">Cancelar</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Proveedores</h2>
+      <div id="listaProv"></div>
+    </div>
+  </section>
+
+  <!-- AJUSTES -->
+  <section id="tab-ajustes" class="hidden">
+    <div class="panel">
+      <h2>Datos de tu negocio</h2>
+      <p class="muted" style="margin:-4px 0 12px">Salen en el encabezado de las órdenes impresas.</p>
+      <div class="grid">
+        <div><label for="nNom">Nombre del negocio</label><input id="nNom"></div>
+        <div><label for="nRfc">RFC</label><input id="nRfc" autocapitalize="characters"></div>
+        <div><label for="nTel">Teléfono</label><input id="nTel" type="tel"></div>
+        <div><label for="nDir">Dirección</label><input id="nDir"></div>
+      </div>
+      <button class="btn" data-act="guardarNegocio" style="margin-top:12px;width:100%">Guardar datos</button>
+    </div>
+    <div class="panel">
+      <h2>Respaldo</h2>
+      <p class="muted" style="margin:-4px 0 8px">Tus datos se guardan solo en este navegador. Si borras el historial o el caché, o cambias de celular, se pierden. Descarga un respaldo cada semana y guárdalo en Drive o mándatelo por correo.</p>
+      <p id="infoRespaldo" style="font-weight:600;margin:0 0 12px"></p>
+      <div class="actions" style="grid-template-columns:1fr 1fr">
+        <button class="btn wide hidden" id="btnCompartir" data-act="compartirResp">Compartir respaldo (WhatsApp, Drive, correo…)</button>
+        <button class="btn" id="btnDescargar" data-act="respaldar">Descargar respaldo</button>
+        <label class="btn sec" style="margin:0;text-transform:none;letter-spacing:0;font-size:15px">Restaurar<input type="file" id="fileImport" accept=".json,application/json" hidden></label>
+      </div>
+    </div>
+  </section>
+</div>
+
+<nav class="tabs" aria-label="Secciones">
+  <button data-tab="orden" class="on"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M12 10v7M8.5 13.5h7"/></svg>Orden</button>
+  <button data-tab="historial"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Historial</button>
+  <button data-tab="productos"><svg viewBox="0 0 24 24"><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/></svg>Productos</button>
+  <button data-tab="proveedores"><svg viewBox="0 0 24 24"><path d="M2.5 6h11v10h-11zM13.5 9.5h4l3 3.5v3h-7"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>Proveedores</button>
+  <button data-tab="ajustes"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Ajustes</button>
+</nav>
+
+<div id="print"></div>
+<div id="toast" class="toast" role="status"></div>
+
+<script>
+{
+const KEY = 'oc_jarvis_v3';
+const ESTADOS = ['Pendiente', 'Recibida', 'Pagada', 'Cancelada'];
+const $ = id => document.getElementById(id);
+
+// ---------- utilidades ----------
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// clave para comparar: sin acentos, minúsculas, sin espacios
+const clave = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, '');
+const cent = n => Math.round((Number(n) || 0) * 100);
+const money = c => (c / 100).toLocaleString('es-MX', { style: 'currency', currency: 'MXN' });
+// fecha local (no UTC): evita que en la noche salga la fecha de mañana
+const hoy = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const fechaTxt = f => { const p = String(f || '').split('-'); return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : esc(f); };
+const nCant = n => Number(n).toLocaleString('es-MX', { maximumFractionDigits: 3 });
+
+let toastT;
+function aviso(msg, tipo) {
+  const t = $('toast'); t.textContent = msg; t.className = 'toast show' + (tipo === 'err' ? ' err' : '');
+  clearTimeout(toastT); toastT = setTimeout(() => t.className = 'toast', 3000);
+}
+
+// ---------- datos ----------
+function nuevoId(pref, lista, campo, inicio) {
+  campo = campo || 'id'; inicio = inicio || 1;
+  db.cont = db.cont || {};
+  const max = lista.reduce((m, x) => { const n = parseInt(String(x[campo] || '').split('-')[1], 10); return n > m ? n : m; }, inicio - 1);
+  const n = Math.max(max, db.cont[pref] || 0) + 1;
+  db.cont[pref] = n; // el contador nunca baja: un ID borrado no se reutiliza
+  return pref + '-' + String(n).padStart(3, '0');
+}
+
+function vacio() { return { productos: [], proveedores: [], ordenes: [], cont: {}, negocio: {}, borrador: null, ultimoRespaldo: null }; }
+
+function cargar() {
+  try { const raw = localStorage.getItem(KEY); if (raw) return Object.assign(vacio(), JSON.parse(raw)); } catch (e) {}
+  db = vacio();
+  // Migrar datos de la versión anterior, si existen
+  let viejos = null;
+  try {
+    viejos = {
+      p: JSON.parse(localStorage.getItem('productos_v2') || 'null'),
+      v: JSON.parse(localStorage.getItem('proveedores') || 'null'),
+      o: JSON.parse(localStorage.getItem('ordenes') || 'null')
+    };
+  } catch (e) {}
+  if (viejos && (viejos.p || viejos.v || viejos.o)) {
+    const vistos = new Set();
+    (viejos.p || []).forEach(p => {
+      let id = /^P-\d+$/.test(p.id) && !vistos.has(p.id) ? p.id : null;
+      if (!id) id = nuevoId('P', db.productos);
+      vistos.add(id);
+      db.productos.push({ id, nombre: String(p.nombre || ''), sku: String(p.sku || ''), precio: Number(p.precio) || 0 });
+    });
+    (viejos.v || []).forEach(p => db.proveedores.push({
+      id: nuevoId('PR', db.proveedores), nombre: String(p.nombre || ''), contacto: '',
+      telefono: String(p.telefono || ''), email: String(p.email || ''), rfc: String(p.rfc || ''), direccion: String(p.direccion || '')
+    }));
+    (viejos.o || []).forEach((o, i) => {
+      const prov = db.proveedores.find(p => p.nombre === o.proveedor);
+      const items = (o.items || []).map(it => ({ id: it.id, nombre: it.nombre, sku: it.sku || '', cant: Number(it.cant) || 0, precio: Number(it.precio) || 0 }));
+      const ord = { folio: 'OC-' + (1000 + i), estado: 'Pendiente', fecha: o.fecha || hoy(), proveedorId: prov ? prov.id : '',
+        proveedor: prov ? { ...prov } : { nombre: o.proveedor || '' }, notas: '', items, creada: new Date().toISOString() };
+      Object.assign(ord, totalesGuardables(ord));
+      db.ordenes.push(ord);
+    });
+    db.cont.OC = 999 + (viejos.o || []).length;
+    db.migrado = true;
+  } else {
+    // Solo la primera vez: datos de ejemplo
+    db.productos = [
+      { id: 'P-001', nombre: 'Cemento 50kg', sku: 'CEM-01', precio: 180 },
+      { id: 'P-002', nombre: 'Varilla 3/8"', sku: 'VAR-02', precio: 145 }
+    ];
+    db.cont.P = 2;
+    db.proveedores = [{ id: 'PR-001', nombre: 'Ferretería El Chino', contacto: '', telefono: '961-123-4567', email: 'chino@mail.com', rfc: 'FEC123', direccion: 'Huixtla, Chiapas' }];
+    db.cont.PR = 1;
+  }
+  return db;
+}
+
+function guardar() {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); }
+  catch (e) { aviso('No se pudo guardar en este navegador. Descarga un respaldo.', 'err'); }
+}
+
+// ---------- cálculos (en centavos para evitar errores de redondeo) ----------
+function calc(o) {
+  const lineas = o.items.map(it => Math.round(cent(it.precio) * Number(it.cant)));
+  const bruto = lineas.reduce((a, b) => a + b, 0);
+  // Precios con IVA incluido: el total es la suma de las partidas, sin desglose
+  const total = bruto;
+  return { lineas, total };
+}
+function totalesGuardables(o) { const t = calc(o); return { total: t.total / 100 }; }
+
+// ---------- estado ----------
+let db = null;
+db = cargar();
+guardar();
+
+function ordenVacia() { return { proveedorId: '', fecha: hoy(), notas: '', items: [], editando: null }; }
+let orden = db.borrador || ordenVacia();
+if (!orden.items.length && !orden.editando) orden.fecha = hoy();
+function guardarBorrador() { db.borrador = orden; guardar(); }
+
+let editProd = null, editProv = null;
+const abiertas = new Set();
+
+// ---------- pestañas ----------
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => mostrar(b.dataset.tab)));
+document.querySelectorAll('[data-tabgo]').forEach(b => b.addEventListener('click', () => mostrar(b.dataset.tabgo)));
+function mostrar(t) {
+  ['orden', 'historial', 'productos', 'proveedores', 'ajustes'].forEach(k => $('tab-' + k).classList.toggle('hidden', k !== t));
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  window.scrollTo(0, 0);
+}
+
+// ---------- productos ----------
+function buscarProducto(txt) {
+  const k = clave(txt); if (!k) return null;
+  return db.productos.find(p => clave(p.nombre) === k || (p.sku && clave(p.sku) === k)) || null;
+}
+function parecido(txt) {
+  const k = clave(txt); if (k.length < 4) return null;
+  return db.productos.find(p => { const c = clave(p.nombre); return c.length >= 4 && (c.includes(k) || k.includes(c)); }) || null;
+}
+function duplicadoProd(nombre, sku, exceptoId) {
+  const kn = clave(nombre), ks = clave(sku);
+  return db.productos.find(p => p.id !== exceptoId && (
+    clave(p.nombre) === kn || (p.sku && clave(p.sku) === kn) ||
+    (ks && (clave(p.sku) === ks || clave(p.nombre) === ks))
+  ));
+}
+
+function renderProductos() {
+  const q = clave($('buscaProd').value);
+  const lista = db.productos.filter(p => !q || clave(p.nombre + p.sku + p.id).includes(q));
+  $('listaProd').innerHTML = lista.map(p => `
+    <div class="item">
+      <div><div class="item__nm">${esc(p.nombre)}</div>
+        <div><span class="tag">${esc(p.id)}</span> ${p.sku ? `<span class="sku">${esc(p.sku)}</span> ` : ''}<span class="num">${money(cent(p.precio))}</span></div></div>
+      <div class="b">
+        <button class="btn sec sm" data-act="editarProd" data-id="${esc(p.id)}">Editar</button>
+        <button class="btn del sm" data-act="borrarProd" data-id="${esc(p.id)}">Borrar</button>
+      </div>
+    </div>`).join('') || `<p class="empty">${q ? 'Nada coincide con la búsqueda.' : 'Aún no hay productos.'}</p>`;
+  $('dlProd').innerHTML = db.productos.map(p => `<option value="${esc(p.nombre)}">${esc(p.id)}${p.sku ? ' · ' + esc(p.sku) : ''}</option>`).join('');
+}
+
+function limpiarFormProd() {
+  editProd = null; ['pNom', 'pSku', 'pPrecio'].forEach(i => $(i).value = '');
+  $('btnProd').textContent = 'Agregar al catálogo'; $('btnProdCancel').classList.add('hidden'); $('tituloProd').textContent = 'Nuevo producto';
+}
+
+// ---------- proveedores ----------
+function renderProveedores() {
+  $('listaProv').innerHTML = db.proveedores.map(p => `
+    <div class="item">
+      <div><div class="item__nm">${esc(p.nombre)} <span class="tag">${esc(p.id)}</span></div>
+        <div class="muted">${[p.contacto, p.telefono, p.email, p.rfc && 'RFC ' + p.rfc, p.direccion].filter(Boolean).map(esc).join(' · ')}</div></div>
+      <div class="b">
+        <button class="btn sec sm" data-act="editarProv" data-id="${esc(p.id)}">Editar</button>
+        <button class="btn del sm" data-act="borrarProv" data-id="${esc(p.id)}">Borrar</button>
+      </div>
+    </div>`).join('') || '<p class="empty">Aún no hay proveedores.</p>';
+  renderSelProv();
+}
+function renderSelProv() {
+  // se respeta el proveedor elegido: ya no se regresa solo al primero
+  if (orden.proveedorId && !db.proveedores.some(p => p.id === orden.proveedorId)) orden.proveedorId = '';
+  $('selProv').innerHTML = '<option value="">— Elige un proveedor —</option>' +
+    db.proveedores.map(p => `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join('');
+  $('selProv').value = orden.proveedorId;
+  const p = db.proveedores.find(x => x.id === orden.proveedorId);
+  $('infoProv').textContent = p ? [p.contacto, p.telefono, p.direccion].filter(Boolean).join(' · ') : '';
+}
+const campoProv = { vNom: 'nombre', vCont: 'contacto', vTel: 'telefono', vMail: 'email', vRfc: 'rfc', vDir: 'direccion' };
+function limpiarFormProv() {
+  editProv = null; Object.keys(campoProv).forEach(i => $(i).value = '');
+  $('btnProv').textContent = 'Agregar proveedor'; $('btnProvCancel').classList.add('hidden'); $('tituloProv').textContent = 'Nuevo proveedor';
+}
+
+// ---------- orden actual ----------
+function pintarForm() {
+  renderSelProv();
+  $('fecha').value = orden.fecha || hoy();
+  $('notas').value = orden.notas || '';
+  $('bannerEdit').classList.toggle('hidden', !orden.editando);
+  $('editFolio').textContent = orden.editando || '';
+  $('btnGuardar').textContent = orden.editando ? 'Guardar cambios' : 'Guardar orden';
+  renderItems();
+}
+
+function totHTML(t, o) {
+  return `
+    <div class="trow trow--total"><span>Total</span><strong>${money(t.total)}</strong></div>`;
+}
+function renderItems() {
+  const t = calc(orden);
+  $('tbItems').innerHTML = orden.items.map((it, i) => `
+    <div class="ln">
+      <div><div class="ln__nm">${esc(it.nombre)}</div><span class="tag">${esc(it.id)}</span>${it.sku ? ` <span class="sku">${esc(it.sku)}</span>` : ''}</div>
+      <div class="ln__imp">${money(t.lineas[i])}</div>
+      <div class="ln__ctl">
+        <span>Cant.</span><input type="number" inputmode="decimal" min="0" step="any" value="${esc(it.cant)}" data-i="${i}" data-f="cant" aria-label="Cantidad">
+        <span>$</span><input type="number" inputmode="decimal" min="0" step="0.01" value="${esc(it.precio)}" data-i="${i}" data-f="precio" aria-label="Precio unitario">
+        <button class="ln__x" data-act="quitarItem" data-i="${i}" aria-label="Quitar ${esc(it.nombre)}">✕</button>
+      </div>
+    </div>`).join('') || '<p class="empty">Todavía no hay productos en la orden.</p>';
+  $('tbTot').innerHTML = totHTML(t, orden);
+}
+
+function agregar() {
+  const txt = $('inProd').value.trim();
+  if (!txt) return aviso('Escribe un producto', 'err');
+  const cant = Number($('inCant').value);
+  if (!(cant > 0)) return aviso('La cantidad debe ser mayor a 0', 'err');
+  const pTxt = $('inPrecio').value.trim();
+  let precio = pTxt === '' ? null : Number(pTxt);
+  if (precio !== null && !(precio >= 0)) return aviso('Precio inválido', 'err');
+
+  let p = buscarProducto(txt), msg, warn = false;
+  if (!p) {
+    const s = parecido(txt);
+    if (s && confirm(`"${txt}" no está en el catálogo, pero se parece a:\n\n${s.id} · ${s.nombre}\n\nAceptar = usar ${s.nombre}\nCancelar = crear "${txt}" como producto nuevo`)) p = s;
+  }
+  if (p) {
+    if (precio === null) precio = Number(p.precio) || 0;
+    msg = `Se usó ${p.id} del catálogo (no se duplicó)`;
+  } else {
+    if (precio === null) precio = 0;
+    p = { id: nuevoId('P', db.productos), nombre: txt, sku: '', precio };
+    db.productos.push(p);
+    msg = `Nuevo producto en catálogo: ${p.id}`;
+    renderProductos();
+  }
+  const ex = orden.items.find(i => i.id === p.id);
+  if (ex) { ex.cant = Number(ex.cant) + cant; if (pTxt !== '') ex.precio = precio; msg += ' · se sumó a la línea que ya tenías'; }
+  else orden.items.push({ id: p.id, nombre: p.nombre, sku: p.sku || '', cant, precio });
+  if (!precio) { msg += ' · ojo: precio en $0'; warn = true; }
+
+  $('msgProd').textContent = msg; $('msgProd').className = 'msg' + (warn ? ' warn' : '');
+  $('inProd').value = ''; $('inPrecio').value = ''; $('inCant').value = '1'; $('inPrecio').placeholder = 'Precio';
+  $('inProd').focus();
+  guardarBorrador(); renderItems();
+}
+
+function ordenDesdeForm() {
+  const prov = db.proveedores.find(p => p.id === orden.proveedorId);
+  return { folio: orden.editando || '', estado: '', fecha: orden.fecha, proveedor: prov ? { ...prov } : { nombre: '' },
+    notas: orden.notas, items: orden.items };
+}
+
+function guardarOrden() {
+  const prov = db.proveedores.find(p => p.id === orden.proveedorId);
+  if (!prov) return aviso('Elige un proveedor', 'err');
+  if (!orden.items.length) return aviso('Agrega al menos un producto', 'err');
+  if (orden.items.some(it => !(Number(it.cant) > 0))) return aviso('Hay productos con cantidad en 0', 'err');
+  const datos = {
+    proveedorId: prov.id, proveedor: { ...prov }, fecha: orden.fecha || hoy(),
+    notas: orden.notas || '',
+    items: orden.items.map(it => ({ ...it, cant: Number(it.cant), precio: Number(it.precio) }))
+  };
+  Object.assign(datos, totalesGuardables(datos));
+  let folio;
+  const o = orden.editando && db.ordenes.find(x => x.folio === orden.editando);
+  if (o) { Object.assign(o, datos, { modificada: new Date().toISOString() }); folio = o.folio; }
+  else { folio = nuevoId('OC', db.ordenes, 'folio', 1001); db.ordenes.push({ folio, estado: 'Pendiente', creada: new Date().toISOString(), ...datos }); }
+  orden = ordenVacia(); orden.proveedorId = prov.id;
+  guardarBorrador(); pintarForm(); renderHistorial();
+  $('msgProd').textContent = '';
+  abiertas.add(folio);
+  aviso(`Orden ${folio} guardada`);
+  mostrar('historial');
+}
+
+function cargarEnForm(o, comoEdicion) {
+  if (orden.items.length && !confirm('Tienes una orden en captura. ¿Reemplazarla?')) return;
+  orden = {
+    proveedorId: db.proveedores.some(p => p.id === o.proveedorId) ? o.proveedorId : '',
+    fecha: comoEdicion ? o.fecha : hoy(), 
+    notas: comoEdicion ? (o.notas || '') : '', items: o.items.map(it => ({ ...it })),
+    editando: comoEdicion ? o.folio : null
+  };
+  guardarBorrador(); pintarForm(); mostrar('orden');
+  if (!orden.proveedorId) aviso('El proveedor original ya no existe; elige uno', 'err');
+}
+
+// ---------- historial ----------
+function renderHistorial() {
+  const q = clave($('buscaOC').value), st = $('filtroSt').value;
+  const lista = db.ordenes
+    .filter(o => !st || o.estado === st)
+    .filter(o => !q || clave(o.folio + (o.proveedor?.nombre || '') + o.items.map(i => i.nombre + i.id).join('')).includes(q))
+    .sort((a, b) => parseInt(b.folio.split('-')[1], 10) - parseInt(a.folio.split('-')[1], 10));
+  const suma = lista.filter(o => o.estado !== 'Cancelada').reduce((a, o) => a + calc(o).total, 0);
+  $('resumenOC').innerHTML = lista.length ? `<span>${lista.length} orden${lista.length === 1 ? '' : 'es'} · sin canceladas</span>${money(suma)}` : '';
+  $('listaOC').innerHTML = lista.map(o => {
+    const t = calc(o), si = Math.max(0, ESTADOS.indexOf(o.estado));
+    return `
+    <details class="oc" data-folio="${esc(o.folio)}" ${abiertas.has(o.folio) ? 'open' : ''}>
+      <summary>
+        <div><div class="oc__f">${esc(o.folio)} · ${fechaTxt(o.fecha)}</div><div class="oc__p">${esc(o.proveedor?.nombre)}</div></div>
+        <div class="oc__t">${money(t.total)}</div>
+        <div class="oc__m"><span class="st st${si}"><i></i>${esc(ESTADOS[si])}</span>${o.items.length} producto${o.items.length === 1 ? '' : 's'}</div>
+      </summary>
+      <div class="body">
+        <table class="t">
+          <thead><tr><th>Producto</th><th class="n">Cant.</th><th class="n hide-sm">Precio</th><th class="n">Importe</th></tr></thead>
+          <tbody>${o.items.map((it, i) => `<tr><td>${esc(it.nombre)}<br><span class="tag">${esc(it.id)}</span></td><td class="n">${nCant(it.cant)}</td><td class="n hide-sm">${money(cent(it.precio))}</td><td class="n">${money(t.lineas[i])}</td></tr>`).join('')}</tbody>
+        </table>
+        <div class="tot">${totHTML(t, o)}</div>
+        ${o.notas ? `<p class="muted">Notas: ${esc(o.notas)}</p>` : ''}
+        <label style="margin-top:12px" for="st-${esc(o.folio)}">Estado</label>
+        <select id="st-${esc(o.folio)}" data-estado="${esc(o.folio)}">${ESTADOS.map(e => `<option ${e === o.estado ? 'selected' : ''}>${e}</option>`).join('')}</select>
+        <div class="oc__acts">
+          <button class="btn sm" data-act="imprimirOC" data-id="${esc(o.folio)}">Imprimir</button>
+          <button class="btn sec sm" data-act="excelOC" data-id="${esc(o.folio)}">Excel</button>
+          <button class="btn sec sm" data-act="editarOC" data-id="${esc(o.folio)}">Editar</button>
+          <button class="btn sec sm" data-act="duplicarOC" data-id="${esc(o.folio)}">Duplicar</button>
+          <button class="btn del sm" data-act="borrarOC" data-id="${esc(o.folio)}">Borrar</button>
+        </div>
+      </div>
+    </details>`;
+  }).join('') || `<p class="empty panel">${db.ordenes.length ? 'Ninguna orden coincide.' : 'Aún no hay órdenes guardadas.'}</p>`;
+  renderAvisoRespaldo();
+}
+$('listaOC').addEventListener('toggle', e => {
+  const d = e.target; if (!d.dataset || !d.dataset.folio) return;
+  d.open ? abiertas.add(d.dataset.folio) : abiertas.delete(d.dataset.folio);
+}, true);
+$('listaOC').addEventListener('change', e => {
+  const f = e.target.dataset.estado; if (!f) return;
+  const o = db.ordenes.find(x => x.folio === f); if (!o) return;
+  o.estado = e.target.value; guardar(); renderHistorial(); aviso(`${f}: ${o.estado}`);
+});
+
+// ---------- impresión ----------
+function imprimir(o) {
+  const t = calc(o), n = db.negocio || {}, p = o.proveedor || {};
+  $('print').innerHTML = `
+    <div class="hd">
+      <div><h2>${esc(n.nombre || 'Orden de compra')}</h2>
+        <div>${[n.rfc && 'RFC ' + n.rfc, n.dir, n.tel].filter(Boolean).map(esc).join(' · ')}</div></div>
+      <div style="text-align:right"><h2>ORDEN DE COMPRA</h2>
+        <div><b>Folio:</b> ${esc(o.folio || 'BORRADOR (sin guardar)')}</div>
+        <div><b>Fecha:</b> ${fechaTxt(o.fecha)}</div>
+        ${o.estado ? `<div><b>Estado:</b> ${esc(o.estado)}</div>` : ''}</div>
+    </div>
+    <div class="two">
+      <div class="box"><b>Proveedor</b><br>${esc(p.nombre)}<br>
+        ${[p.contacto, p.rfc && 'RFC ' + p.rfc, p.telefono, p.email, p.direccion].filter(Boolean).map(esc).join('<br>')}</div>
+      <div class="box"><b>Notas</b><br>${esc(o.notas) || '—'}</div>
+    </div>
+    <table>
+      <thead><tr><th>#</th><th>ID</th><th>Producto</th><th>SKU</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Importe</th></tr></thead>
+      <tbody>${o.items.map((it, i) => `<tr><td>${i + 1}</td><td>${esc(it.id)}</td><td>${esc(it.nombre)}</td><td>${esc(it.sku)}</td><td class="num">${nCant(it.cant)}</td><td class="num">${money(cent(it.precio))}</td><td class="num">${money(t.lineas[i])}</td></tr>`).join('')}</tbody>
+    </table>
+    <table class="ptot">
+      <tr class="big"><td>Total</td><td class="num">${money(t.total)}</td></tr>
+    </table>
+    <div class="firmas"><div>Elaboró</div><div>Autorizó</div></div>`;
+  window.print();
+}
+
+// ---------- Excel ----------
+function xlsxListo() { if (window.XLSX) return true; aviso('Para Excel se necesita internet (no cargó la librería)', 'err'); return false; }
+function hojaOrden(o) {
+  const t = calc(o), p = o.proveedor || {};
+  const rows = [
+    ['Orden de compra', o.folio || 'BORRADOR'], ['Fecha', o.fecha], ['Proveedor', p.nombre || ''], ['RFC proveedor', p.rfc || ''],
+    ['Estado', o.estado || ''], [],
+    ['ID', 'Producto', 'SKU', 'Cantidad', 'Precio unitario', 'Importe']
+  ];
+  o.items.forEach((it, i) => rows.push([it.id, it.nombre, it.sku || '', Number(it.cant), Number(it.precio), t.lineas[i] / 100]));
+  rows.push([], ['', '', '', '', 'Total', t.total / 100]);
+  if (o.notas) rows.push([], ['Notas', o.notas]);
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [{ wch: 16 }, { wch: 34 }, { wch: 12 }, { wch: 10 }, { wch: 16 }, { wch: 14 }];
+  return ws;
+}
+function excelOrden(o) {
+  if (!xlsxListo()) return;
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, hojaOrden(o), 'Orden');
+  XLSX.writeFile(wb, `${o.folio || 'orden_borrador'}.xlsx`);
+}
+function excelTodo() {
+  if (!db.ordenes.length) return aviso('No hay órdenes', 'err');
+  if (!xlsxListo()) return;
+  const det = [], res = [];
+  db.ordenes.forEach(o => {
+    const t = calc(o);
+    res.push({ Folio: o.folio, Fecha: o.fecha, Estado: o.estado, Proveedor: o.proveedor?.nombre || '', RFC: o.proveedor?.rfc || '',
+      Productos: o.items.length, Total: t.total / 100 });
+    o.items.forEach((it, i) => det.push({ Folio: o.folio, Fecha: o.fecha, Estado: o.estado, Proveedor: o.proveedor?.nombre || '',
+      ID: it.id, Producto: it.nombre, SKU: it.sku || '', Cantidad: Number(it.cant), Precio: Number(it.precio), Importe: t.lineas[i] / 100 }));
+  });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(res), 'Resumen');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(det), 'Detalle');
+  XLSX.writeFile(wb, `historial_ordenes_${hoy()}.xlsx`);
+}
+
+// ---------- respaldo ----------
+function archivoRespaldo() {
+  const txt = JSON.stringify({ app: 'ordenes-compra', version: 3, fecha: new Date().toISOString(), datos: db }, null, 1);
+  return { txt, nombre: `respaldo_ordenes_${hoy()}.json` };
+}
+function marcarRespaldo() { db.ultimoRespaldo = hoy(); guardar(); renderAvisoRespaldo(); }
+function respaldar() {
+  const { txt, nombre } = archivoRespaldo();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  marcarRespaldo(); aviso('Respaldo descargado');
+}
+// Compartir el archivo directo a WhatsApp, Drive, correo… (si el celular lo permite)
+function puedeCompartir() {
+  try { return !!(navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'r.json', { type: 'application/json' })] })); }
+  catch (e) { return false; }
+}
+async function compartirResp() {
+  const { txt, nombre } = archivoRespaldo();
+  const file = new File([txt], nombre, { type: 'application/json' });
+  try {
+    await navigator.share({ files: [file], title: 'Respaldo órdenes de compra', text: `Respaldo de órdenes de compra del ${fechaTxt(hoy())}` });
+    marcarRespaldo(); aviso('Respaldo compartido');
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    aviso('No se pudo compartir; se descargará el archivo', 'err'); respaldar();
+  }
+}
+$('fileImport').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const j = JSON.parse(r.result), d = j.datos || j;
+      if (!Array.isArray(d.productos) || !Array.isArray(d.proveedores) || !Array.isArray(d.ordenes)) throw new Error('formato');
+      if (!confirm(`El respaldo trae ${d.productos.length} productos, ${d.proveedores.length} proveedores y ${d.ordenes.length} órdenes.\n\nEsto REEMPLAZA todo lo que hay ahora. ¿Continuar?`)) return;
+      db = Object.assign(vacio(), d);
+      orden = db.borrador || ordenVacia();
+      guardar(); renderTodo(); aviso('Respaldo restaurado');
+    } catch (err) { aviso('Ese archivo no es un respaldo válido', 'err'); }
+    finally { e.target.value = ''; }
+  };
+  r.readAsText(f);
+});
+function renderAvisoRespaldo() {
+  const u = db.ultimoRespaldo;
+  $('infoRespaldo').textContent = u ? `Último respaldo: ${fechaTxt(u)}` : 'Todavía no has descargado ningún respaldo.';
+  const dias = u ? (new Date(hoy()) - new Date(u)) / 864e5 : Infinity;
+  const mostrarAviso = db.ordenes.length > 0 && dias > 7;
+  $('avisoRespaldo').classList.toggle('hidden', !mostrarAviso);
+  $('dotResp').className = 'dot ' + (dias <= 7 ? 'ok' : db.ordenes.length ? 'warn' : 'ok');
+  $('txtResp').textContent = dias <= 7 ? 'Respaldo al día' : u ? 'Respaldar' : 'Sin respaldo';
+  $('avisoRespaldoTxt').textContent = u ? `Tu último respaldo fue hace ${Math.round(dias)} días.` : 'Tienes órdenes guardadas y ningún respaldo. Si se borra el navegador, se pierden.';
+}
+
+// ---------- acciones (botones) ----------
+const acciones = {
+  agregar,
+  guardarOrden,
+  quitarItem: b => { orden.items.splice(Number(b.dataset.i), 1); guardarBorrador(); renderItems(); },
+  vaciarOrden: () => { if (orden.items.length && !confirm('¿Vaciar la orden en captura?')) return; const pid = orden.proveedorId; orden = ordenVacia(); orden.proveedorId = pid; guardarBorrador(); pintarForm(); $('msgProd').textContent = ''; },
+  cancelarEdicion: () => { if (!confirm('¿Descartar los cambios a esta orden?')) return; orden = ordenVacia(); guardarBorrador(); pintarForm(); },
+  imprimirActual: () => { if (!orden.items.length) return aviso('Agrega productos primero', 'err'); imprimir(ordenDesdeForm()); },
+  excelActual: () => { if (!orden.items.length) return aviso('Agrega productos primero', 'err'); excelOrden(ordenDesdeForm()); },
+
+  imprimirOC: b => { const o = db.ordenes.find(x => x.folio === b.dataset.id); if (o) imprimir(o); },
+  excelOC: b => { const o = db.ordenes.find(x => x.folio === b.dataset.id); if (o) excelOrden(o); },
+  editarOC: b => { const o = db.ordenes.find(x => x.folio === b.dataset.id); if (o) cargarEnForm(o, true); },
+  duplicarOC: b => { const o = db.ordenes.find(x => x.folio === b.dataset.id); if (o) cargarEnForm(o, false); },
+  borrarOC: b => {
+    const f = b.dataset.id; if (!confirm(`¿Borrar la orden ${f}? Esto no se puede deshacer y el folio no se volverá a usar.`)) return;
+    db.ordenes = db.ordenes.filter(x => x.folio !== f);
+    if (orden.editando === f) { orden = ordenVacia(); guardarBorrador(); pintarForm(); }
+    guardar(); renderHistorial(); aviso(`${f} borrada`);
+  },
+  excelTodo,
+
+  guardarProd: () => {
+    const nombre = $('pNom').value.trim(), sku = $('pSku').value.trim(), precio = Number($('pPrecio').value || 0);
+    if (!nombre) return aviso('Pon el nombre del producto', 'err');
+    if (!(precio >= 0)) return aviso('Precio inválido', 'err');
+    const dup = duplicadoProd(nombre, sku, editProd);
+    if (dup) return aviso(`Ya existe: ${dup.id} · ${dup.nombre}`, 'err');
+    if (editProd) Object.assign(db.productos.find(p => p.id === editProd), { nombre, sku, precio });
+    else db.productos.push({ id: nuevoId('P', db.productos), nombre, sku, precio });
+    guardar(); aviso(editProd ? 'Producto actualizado' : 'Producto agregado'); limpiarFormProd(); renderProductos();
+  },
+  editarProd: b => {
+    const p = db.productos.find(x => x.id === b.dataset.id); if (!p) return;
+    editProd = p.id; $('pNom').value = p.nombre; $('pSku').value = p.sku || ''; $('pPrecio').value = p.precio;
+    $('btnProd').textContent = 'Guardar cambios'; $('btnProdCancel').classList.remove('hidden'); $('tituloProd').textContent = 'Editar ' + p.id; mostrar('productos'); $('pNom').focus();
+  },
+  cancelarProd: limpiarFormProd,
+  borrarProd: b => {
+    const p = db.productos.find(x => x.id === b.dataset.id); if (!p) return;
+    if (!confirm(`¿Borrar ${p.id} · ${p.nombre} del catálogo?\n\nLas órdenes viejas lo conservan. El ID no se volverá a usar.`)) return;
+    db.productos = db.productos.filter(x => x.id !== p.id); if (editProd === p.id) limpiarFormProd();
+    guardar(); renderProductos();
+  },
+
+  guardarProv: () => {
+    const d = {}; Object.entries(campoProv).forEach(([i, k]) => d[k] = $(i).value.trim());
+    if (!d.nombre) return aviso('Pon el nombre del proveedor', 'err');
+    const dup = db.proveedores.find(p => p.id !== editProv && (clave(p.nombre) === clave(d.nombre) || (d.rfc && clave(p.rfc) === clave(d.rfc))));
+    if (dup) return aviso(`Ya existe: ${dup.id} · ${dup.nombre}`, 'err');
+    if (editProv) Object.assign(db.proveedores.find(p => p.id === editProv), d);
+    else db.proveedores.push({ id: nuevoId('PR', db.proveedores), ...d });
+    guardar(); aviso(editProv ? 'Proveedor actualizado' : 'Proveedor agregado'); limpiarFormProv(); renderProveedores();
+  },
+  editarProv: b => {
+    const p = db.proveedores.find(x => x.id === b.dataset.id); if (!p) return;
+    editProv = p.id; Object.entries(campoProv).forEach(([i, k]) => $(i).value = p[k] || '');
+    $('btnProv').textContent = 'Guardar cambios'; $('btnProvCancel').classList.remove('hidden'); $('tituloProv').textContent = 'Editar ' + p.id; mostrar('proveedores'); $('vNom').focus();
+  },
+  cancelarProv: limpiarFormProv,
+  borrarProv: b => {
+    const p = db.proveedores.find(x => x.id === b.dataset.id); if (!p) return;
+    if (!confirm(`¿Borrar a ${p.nombre}?\n\nLas órdenes viejas conservan sus datos.`)) return;
+    db.proveedores = db.proveedores.filter(x => x.id !== p.id); if (editProv === p.id) limpiarFormProv();
+    guardar(); renderProveedores(); guardarBorrador();
+  },
+
+  guardarNegocio: () => {
+    db.negocio = { nombre: $('nNom').value.trim(), rfc: $('nRfc').value.trim(), tel: $('nTel').value.trim(), dir: $('nDir').value.trim() };
+    guardar(); renderTodo(); aviso('Datos del negocio guardados');
+  },
+  respaldar,
+  compartirResp,
+  respaldoRapido: () => puedeCompartir() ? compartirResp() : respaldar()
+};
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const fn = acciones[b.dataset.act]; if (fn) fn(b);
+});
+
+// ---------- eventos del formulario ----------
+$('selProv').addEventListener('change', e => { orden.proveedorId = e.target.value; guardarBorrador(); renderSelProv(); });
+$('fecha').addEventListener('change', e => { orden.fecha = e.target.value || hoy(); guardarBorrador(); });
+$('notas').addEventListener('input', e => { orden.notas = e.target.value; guardarBorrador(); });
+$('tbItems').addEventListener('change', e => {
+  const i = e.target.dataset.i, f = e.target.dataset.f; if (i === undefined || !f) return;
+  const v = Number(e.target.value);
+  if (!(v >= 0) || (f === 'cant' && v === 0)) { aviso(f === 'cant' ? 'Cantidad inválida' : 'Precio inválido', 'err'); renderItems(); return; }
+  orden.items[i][f] = v; guardarBorrador(); renderItems();
+});
+$('inProd').addEventListener('input', e => {
+  const p = buscarProducto(e.target.value);
+  $('inPrecio').placeholder = p ? money(cent(p.precio)) : 'Precio';
+});
+['inProd', 'inCant', 'inPrecio'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); agregar(); } }));
+$('buscaProd').addEventListener('input', renderProductos);
+$('buscaOC').addEventListener('input', renderHistorial);
+$('filtroSt').innerHTML += ESTADOS.map(e => `<option>${e}</option>`).join('');
+$('filtroSt').addEventListener('change', renderHistorial);
+
+function renderTodo() {
+  const n = db.negocio || {};
+  $('nNom').value = n.nombre || ''; $('nRfc').value = n.rfc || ''; $('nTel').value = n.tel || ''; $('nDir').value = n.dir || '';
+  $('subNeg').textContent = n.nombre || 'Compras a proveedores';
+  renderProductos(); renderProveedores(); pintarForm(); renderHistorial();
+}
+$('btnCompartir').classList.toggle('hidden', !puedeCompartir());
+if (puedeCompartir()) $('btnDescargar').classList.add('sec');
+renderTodo();
+if (db.migrado) { delete db.migrado; guardar(); aviso('Se importaron tus datos de la versión anterior'); }
+// Funciona sin internet y se puede instalar en la pantalla de inicio (solo cuando se abre desde la página web)
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+}
+</script>
+</body>
+</html>
