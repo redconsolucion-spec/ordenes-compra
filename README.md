@@ -19,3 +19,14 @@ App web para hacer órdenes de compra a proveedores desde el celular: catálogo 
 | `manifest.webmanifest` | Nombre, ícono y colores al instalarla |
 | `sw.js` | Guarda la app para usarla sin internet. Al cambiar `index.html`, sube `CACHE` (`oc-v1` → `oc-v2`) |
 | `icons/` | Íconos de la app |
+
+## Cuentas por cobrar (`cobranza/`)
+
+App aparte para la cobranza de clientes de ruta: clientes, rutas con cobrador y orden de visita, cargos y abonos, antigüedad de saldos, hoja de cobro y recordatorio por WhatsApp (enlace `wa.me`). Se abre en `cobranza/` dentro de este mismo sitio.
+
+- Los datos se guardan solo en el navegador de cada equipo (clave `cxc_pdv`), separados de los de órdenes de compra. Respáldalos con **F9 Copiar CSV**.
+- Teclas: Esc limpiar filtros · F1 buscar · F2 cliente nuevo · F3 abono · F4 cargo · F5 recordatorio · F6 rutas · F7 elegir ruta · F8 hoja de cobro · F9 CSV · F10 editar cliente.
+
+| Archivo | Qué es |
+|---|---|
+| `cobranza/index.html` | Toda la app de cobranza (HTML, estilos y código) |
