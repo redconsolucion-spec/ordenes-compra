@@ -107,9 +107,20 @@ kbd{font-family:var(--font-num);font-size:12px;opacity:.75;margin-left:4px}
 .fkey--primary{background:var(--accent)}.fkey--primary:hover{background:#24806b}
 /* modales */
 .modal{position:fixed;inset:0;background:rgba(28,35,31,.45);display:grid;place-items:center;z-index:100;padding:16px}
-.modal[hidden]{display:none}
+.modal{grid-template-columns:minmax(0,1fr);justify-items:center}.modal[hidden]{display:none}
 .modal__card{background:var(--surface);border-radius:14px;padding:24px;width:440px;max-width:100%;max-height:calc(100vh - 32px);overflow:auto;display:flex;flex-direction:column;gap:12px}
-.modal__card--wide{width:640px}
+.modal__card--wide{width:640px}.modal__card--xl{width:1040px}
+.vr{display:grid;grid-template-columns:28px minmax(0,1.5fr) 96px 96px 96px 96px 100px minmax(0,1.2fr);gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
+.vr--h{font-size:10px;font-weight:600;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em;border-bottom:2px solid var(--ink);padding-bottom:6px}
+.vr__n{font-family:var(--font-num);color:var(--ink-soft)}.vr__cli b{font-weight:600}
+.vr__ant,.vr__act{font-family:var(--font-num);font-size:15px;text-align:right;white-space:nowrap}.vr__act{font-weight:700}
+.form .vr label{display:block}.form .vr input{padding:7px 8px;font-size:15px;text-align:right;font-family:var(--font-num)}.form .vr .vr__obs input{text-align:left;font-family:var(--font-ui);font-size:13px}
+#vrows{max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:0 8px}
+.corte{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;background:var(--bg);border-radius:8px;padding:10px 12px}
+.corte small{display:block;font-size:10px;font-weight:600;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em}.corte b{font-family:var(--font-num);font-size:18px;white-space:nowrap}
+@media(max-width:760px){.vr--h{display:none}.vr{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 8px;padding:10px 0}.vr__n{display:none}.vr__cli{grid-column:1/-1}
+.vr [data-l]::before{content:attr(data-l);display:block;font-size:10px;font-weight:600;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.03em;text-align:left;font-family:var(--font-ui)}
+.vr__ant,.vr__act{text-align:left}.vr__obs{grid-column:1/-1}.corte{grid-template-columns:repeat(3,minmax(0,1fr))}#vrows{max-height:none}}
 .modal__card h3{margin:0;font-size:16px;text-align:center}
 .modal__card p{margin:0;font-size:13px;color:var(--ink-soft)}
 .form{display:flex;flex-direction:column;gap:10px}
@@ -191,34 +202,42 @@ const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const BK=[{n:'Al corriente',c:'var(--accent)'},{n:'1–30 días',c:'var(--amber)'},{n:'31–60 días',c:'var(--amber-dark)'},{n:'61–90 días',c:'var(--danger)'},{n:'Más de 90 días',c:'var(--deep)'}];
 const bOf=d=>d<=0?0:d<=30?1:d<=60?2:d<=90?3:4;
 const SIN='_sin';
-const S={cl:new Map(),mv:new Map(),ru:new Map(),sel:null,q:'',f:'todos',age:-1,ruta:'',orden:'ruta',ready:0};
-let db=null,local=null,A=null;
+const S={cl:new Map(),mv:new Map(),ru:new Map(),vi:new Map(),sel:null,q:'',f:'todos',age:-1,ruta:'',orden:'ruta',ready:0};
+let db=null,local=null,A=null,IDX=new Map();
 $('#iFecha').textContent=fF(hoy());
 
 /* ---------- almacenamiento: base en línea o, sin conexión, este navegador ---------- */
-const COLS=['clientes','movs','rutas'];
-const persist=()=>{try{localStorage.setItem('cxc_pdv',JSON.stringify(local))}catch(e){}};
-const fromLocal=()=>{S.cl=new Map(Object.entries(local.clientes));S.mv=new Map(Object.entries(local.movs));S.ru=new Map(Object.entries(local.rutas));render()};
+const COLS=['clientes','movs','rutas','visitas'],NREADY=COLS.length;
+const persist=()=>{try{localStorage.setItem('cxc_pdv',JSON.stringify(local))}catch(e){throw{code:'quota_exceeded'}}};
+const fromLocal=()=>{S.cl=new Map(Object.entries(local.clientes));S.mv=new Map(Object.entries(local.movs));S.ru=new Map(Object.entries(local.rutas));S.vi=new Map(Object.entries(local.visitas));render()};
 const store={
   async set(col,id,data){if(db)return db.collection(col).doc(id).set(data);local[col][id]=data;persist();fromLocal()},
-  async del(col,id){if(db)return db.collection(col).doc(id).delete();delete local[col][id];persist();fromLocal()}
+  async del(col,id){if(db)return db.collection(col).doc(id).delete();delete local[col][id];persist();fromLocal()},
+  /* varios cambios juntos: ['set'|'del', colección, id, datos] */
+  async bulk(ops,prog){
+    if(db){for(let i=0;i<ops.length;i+=40){await Promise.all(ops.slice(i,i+40).map(([o,c,id,d])=>o==='set'?db.collection(c).doc(id).set(d):db.collection(c).doc(id).delete()));prog&&prog(Math.min(i+40,ops.length))}return}
+    const copia=JSON.stringify(local);
+    for(const [o,c,id,d] of ops){if(o==='set')local[c][id]=d;else delete local[c][id]}
+    try{persist()}catch(e){local=JSON.parse(copia);throw e}fromLocal();
+  }
 };
 const fail=e=>toast(e&&e.code==='quota_exceeded'?'Base de datos llena: borra registros antiguos.':'No se pudo guardar. Intenta de nuevo.');
 
 /* ---------- cálculo (los abonos liquidan primero los cargos más antiguos) ---------- */
 function calc(id){
-  const ms=[...S.mv.values()].filter(m=>m.c===id);
-  const car=ms.filter(m=>m.t==='cargo').sort((a,b)=>a.f<b.f?-1:a.f>b.f?1:0),ab=ms.filter(m=>m.t==='abono');
-  const pag=ab.reduce((s,m)=>s+m.m,0),tc=car.reduce((s,m)=>s+m.m,0);
+  const ms=IDX.get(id)||[];
+  const car=ms.filter(m=>m.t==='cargo'||(m.t==='ajuste'&&m.m<0)).map(m=>m.t==='cargo'?m:{...m,m:-m.m,v:m.f}).sort((a,b)=>a.f<b.f?-1:a.f>b.f?1:0),ab=ms.filter(m=>m.t==='abono');
+  const pag=ab.reduce((s,m)=>s+m.m,0)+ms.filter(m=>m.t==='ajuste'&&m.m>0).reduce((s,m)=>s+m.m,0),tc=car.reduce((s,m)=>s+m.m,0);
   let rem=pag;const pend=[];
   for(const c of car){if(rem>=c.m-1e-9)rem-=c.m;else{pend.push({v:c.v||c.f,p:c.m-rem});rem=0}}
   const t=hoy();let atraso=0,venc=0;const ag=[0,0,0,0,0];
   for(const p of pend){const d=diff(t,p.v);if(d>0){venc+=p.p;atraso=Math.max(atraso,d)}ag[bOf(d)]+=p.p}
-  const saldo=tc-pag;
+  const saldo=Math.round((tc-pag)*100)/100;
   return{saldo,venc,atraso,ag,ult:ab.reduce((x,m)=>m.f>x?m.f:x,''),prox:pend.map(p=>p.v).filter(v=>diff(t,v)<=0).sort()[0]||'',b:saldo>0.005?bOf(atraso):-1};
 }
 const rutaNom=id=>id&&S.ru.get(id)?S.ru.get(id).nombre:'Sin ruta';
 function analyze(){
+  IDX=new Map();for(const [id,m] of S.mv){const l=IDX.get(m.c);const x={id,...m};if(l)l.push(x);else IDX.set(m.c,[x])}
   const t=hoy(),mes=t.slice(0,7);
   const all=[...S.cl].map(([id,c])=>({id,...c,ruta:c.ruta&&S.ru.has(c.ruta)?c.ruta:'',...calc(id)}));
   const enRuta=S.ruta?all.filter(r=>(r.ruta||SIN)===S.ruta):all;
@@ -234,7 +253,7 @@ function analyze(){
 
 /* ---------- pantalla ---------- */
 function render(){
-  if(S.ready<3)return;
+  if(S.ready<NREADY)return;
   if(S.ruta&&S.ruta!==SIN&&!S.ru.has(S.ruta))S.ruta='';
   A=analyze();
   $('#iRuta').textContent=S.ruta?rutaNom(S.ruta===SIN?'':S.ruta):'Todas';
@@ -263,30 +282,31 @@ function visible(){
 const estado=c=>c.saldo<-0.005?`<span class="tag" style="--c:#2a6fdb"><i></i>Saldo a favor</span>`:c.b<0?`<span class="tag" style="--c:var(--line)"><i></i>Sin deuda</span>`:c.atraso>0?`<span class="tag" style="--c:${BK[c.b].c}"><i></i>${c.atraso} ${c.atraso===1?'día':'días'} de atraso</span>`:`<span class="tag" style="--c:var(--accent)"><i></i>Vence ${esc(fF(c.prox))}</span>`;
 function renderList(){
   $('#chips').innerHTML=[['todos','Todos'],['deuda','Con saldo'],['venc','Vencidos']].map(([k,l])=>`<button class="chip" data-act="f" data-f="${k}" aria-pressed="${S.f===k}">${l}</button> `).join('')+(S.age>=0?`<button class="chip" data-act="age" data-b="${S.age}" aria-pressed="true">${BK[S.age].n} ✕</button>`:'');
-  if(!A.all.length){$('#cuenta').textContent='';$('#lista').innerHTML=`<div class="empty"><h3>Aún no hay clientes</h3><p>Primero da de alta tus rutas (F6), luego tus clientes (F2) y registra sus cargos (F4) y abonos (F3).</p><div class="modal__actions" style="max-width:420px;margin:14px auto 0"><button class="btn-secundario" data-act="demo">Cargar datos de ejemplo</button><button class="btn-cobrar" data-act="new-client">Agregar cliente</button></div></div>`;return}
+  if(!A.all.length){$('#cuenta').textContent='';$('#lista').innerHTML=`<div class="empty"><h3>Aún no hay clientes</h3><p>Da de alta tus rutas (F6) y registra cada visita con F3, o importa tu Excel de rutas.</p><div class="modal__actions" style="max-width:420px;margin:14px auto 0"><button class="btn-secundario" data-act="imp">Importar Excel</button><button class="btn-secundario" data-act="demo">Datos de ejemplo</button><button class="btn-cobrar" data-act="new-client">Agregar cliente</button></div></div>`;return}
   const r=visible();
   $('#cuenta').textContent=`${r.length} de ${A.enRuta.length} clientes`;
   $('#lista').innerHTML=r.length?`<table class="t stack"><thead><tr><th>Cliente</th><th>Ruta</th><th class="n">Saldo</th><th class="n">Vencido</th><th>Estado</th><th>Último pago</th></tr></thead><tbody>${r.map(c=>`<tr class="sel ${S.sel===c.id?'is-selected':''}" data-act="sel" data-id="${esc(c.id)}" tabindex="0"><td><div class="nm">${esc(c.nombre)}</div>${c.tel?`<div class="mono">${esc(c.tel)}</div>`:''}</td><td>${esc(rutaNom(c.ruta))}${c.orden?` <span class="sub">#${esc(c.orden)}</span>`:''}</td><td class="n">${esc(money(c.saldo))}</td><td class="n" style="${c.venc>0.005?'color:var(--danger)':''}">${esc(money(c.venc))}</td><td>${estado(c)}</td><td>${esc(fF(c.ult))}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2">Total mostrado</td><td class="n">${esc(money(r.reduce((s,c)=>s+c.saldo,0)))}</td><td class="n">${esc(money(r.reduce((s,c)=>s+c.venc,0)))}</td><td colspan="2"></td></tr></tfoot></table>`:'<p class="empty">Ningún cliente coincide con la búsqueda o el filtro.</p>';
 }
 function renderFicha(){
   const d=$('#ficha');const c=A.all.find(r=>r.id===S.sel);
-  if(!c){S.sel=null;d.classList.remove('open');d.innerHTML=`<div class="empty"><h3>Selecciona un cliente</h3><p>Verás su saldo y movimientos. <b>Cargo</b> es lo que te queda a deber y <b>abono</b> es un pago; los abonos liquidan primero los cargos más antiguos.</p></div>`;return}
+  if(!c){S.sel=null;d.classList.remove('open');d.innerHTML=`<div class="empty"><h3>Selecciona un cliente</h3><p>Verás su saldo y movimientos. Las ventas y abonos de cada visita de ruta (F3) aparecen aquí; los abonos liquidan primero lo más antiguo.</p></div>`;return}
   const ms=[...S.mv].map(([id,m])=>({id,...m})).filter(m=>m.c===c.id).sort((a,b)=>a.f<b.f?-1:a.f>b.f?1:(a.ts||0)-(b.ts||0));
   let run=0;ms.forEach(m=>{run+=m.t==='cargo'?m.m:-m.m;m.run=run});
+  const ruV=m=>m.vis&&S.vi.get(m.vis)?' · '+rutaNom(S.vi.get(m.vis).ruta):'';
   const lim=+c.limite||0,r=S.ru.get(c.ruta);
   d.innerHTML=`<div class="dh"><div><h3>${esc(c.nombre)}</h3><div class="sub">${esc(rutaNom(c.ruta))}${c.orden?' · visita #'+esc(c.orden):''}${r&&r.cobrador?' · '+esc(r.cobrador):''}</div>${c.tel||c.email?`<div class="mono">${[c.tel,c.email].filter(Boolean).map(esc).join(' · ')}</div>`:''}</div><button class="btn-secundario x" data-act="close" aria-label="Cerrar" style="padding:0 14px">✕</button></div>
   <div class="big">${esc(money(c.saldo))}</div>${estado(c)}${c.venc>0.005?` <span class="sub">Vencido ${esc(money(c.venc))}</span>`:''}
   ${lim&&c.saldo>lim?`<div class="aviso">Rebasa su límite de crédito de ${esc(money(lim))}</div>`:lim?`<div class="sub" style="margin-top:6px">Crédito disponible ${esc(money(lim-Math.max(c.saldo,0)))} de ${esc(money(lim))}</div>`:''}
   ${c.notas?`<p class="sub" style="margin:8px 0 0">${esc(c.notas)}</p>`:''}
-  <div class="acts"><button class="btn-cobrar" data-act="mov" data-t="abono">Abono<kbd>F3</kbd></button><button class="btn-secundario" data-act="mov" data-t="cargo">Cargo<kbd>F4</kbd></button><button class="btn-secundario" data-act="rem" ${c.saldo>0.005?'':'disabled'}>WhatsApp<kbd>F5</kbd></button><button class="btn-secundario" data-act="edit-client">Editar<kbd>F10</kbd></button></div>
+  <div class="acts"><button class="btn-cobrar" data-act="mov" data-t="abono">Abono<kbd>F4</kbd></button><button class="btn-secundario" data-act="mov" data-t="cargo">Cargo</button><button class="btn-secundario" data-act="rem" ${c.saldo>0.005?'':'disabled'}>WhatsApp<kbd>F5</kbd></button><button class="btn-secundario" data-act="edit-client">Editar<kbd>F10</kbd></button></div>
   <div class="lbl">Movimientos</div>
-  ${ms.length?ms.slice().reverse().map(m=>`<div class="mv"><div class="nm">${esc(m.n||(m.t==='cargo'?'Cargo':'Abono'))}</div><div class="amt ${m.t==='abono'?'ab':''}">${m.t==='abono'?'−':'+'}${esc(money(m.m))}</div><div><button data-act="edit-mov" data-id="${esc(m.id)}">Editar</button><button class="del" data-act="del-mov" data-id="${esc(m.id)}" aria-label="Eliminar">✕</button></div><div class="sb mono"><span>${esc(fF(m.f))}</span><span>${m.t==='cargo'?'Vence '+esc(fF(m.v)):'Abono'}</span><span>Saldo ${esc(money(m.run))}</span></div></div>`).join(''):'<p class="sub" style="margin:8px 0">Sin movimientos todavía.</p>'}
-  <button class="btn-peligro" data-act="del-client" style="width:100%;margin-top:14px">Eliminar cliente</button>`;
+  ${ms.length?ms.slice().reverse().map(m=>`<div class="mv"><div class="nm">${esc(m.n||(m.t==='cargo'?'Cargo':m.t==='abono'?'Abono':'Ajuste'))}</div><div class="amt ${m.t!=='cargo'?'ab':''}">${m.t==='cargo'||m.m<0?'+':'−'}${esc(money(Math.abs(m.m)))}</div><div><button data-act="edit-mov" data-id="${esc(m.id)}">Editar</button><button class="del" data-act="del-mov" data-id="${esc(m.id)}" aria-label="Eliminar">✕</button></div><div class="sb mono"><span>${esc(fF(m.f))}</span><span>${m.vis?'Visita'+esc(ruV(m)):m.t==='cargo'?'Vence '+esc(fF(m.v)):'Abono'}</span><span>Saldo ${esc(money(m.run))}</span></div></div>`).join(''):'<p class="sub" style="margin:8px 0">Sin movimientos todavía.</p>'}
+  <div class="acts"><button class="btn-secundario" data-act="unir">Unir con otro cliente</button><button class="btn-peligro" data-act="del-client">Eliminar cliente</button></div>`;
 }
 
 /* ---------- ventanas ---------- */
 let onOk=null;
-function modal(html,fn,wide){const c=$('#card');c.className='modal__card'+(wide?' modal__card--wide':'');c.innerHTML=html;c.onclick=null;onOk=fn;$('#modal').hidden=false;setTimeout(()=>c.querySelector('input,select,.modal__list-item,button')?.focus(),30)}
+function modal(html,fn,wide){const c=$('#card');c.className='modal__card'+(wide==='xl'?' modal__card--xl':wide?' modal__card--wide':'');c.innerHTML=html;c.onclick=null;onOk=fn;$('#modal').hidden=false;setTimeout(()=>c.querySelector('input,select,.modal__list-item,button')?.focus(),30)}
 const close=()=>{$('#modal').hidden=true;onOk=null};
 const abierto=()=>!$('#modal').hidden;
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')close()});
@@ -397,14 +417,16 @@ function hojaWa(){
 }
 function hojaRuta(){
   const rid=S.ruta;
-  const cs=A.all.filter(c=>c.saldo>0.005&&(!rid||(c.ruta||SIN)===rid)).sort((a,b)=>rutaNom(a.ruta).localeCompare(rutaNom(b.ruta),'es',{numeric:true})||(+a.orden||999)-(+b.orden||999)||String(a.nombre).localeCompare(String(b.nombre),'es'));
+  const act=rid&&rid!==SIN?new Set(activos(rid)):null;
+  const cs=A.all.filter(c=>act?act.has(c.id):c.saldo>0.005&&(!rid||(c.ruta||SIN)===rid)).sort((a,b)=>rutaNom(a.ruta).localeCompare(rutaNom(b.ruta),'es',{numeric:true})||(+a.orden||999)-(+b.orden||999)||String(a.nombre).localeCompare(String(b.nombre),'es'));
   const r=S.ru.get(rid),titulo=rid?rutaNom(rid===SIN?'':rid):'Todas las rutas';
-  const tot=cs.reduce((s,c)=>s+c.saldo,0);
+  const tot=cs.reduce((s,c)=>s+Math.max(c.saldo,0),0);
   const grupos=[...new Set(cs.map(c=>c.ruta||SIN))];
-  const cuerpo=grupos.map((g,gi)=>{const gc=cs.filter(c=>(c.ruta||SIN)===g);return(rid?'':`${gi?SEP+'\n':''}*${rutaNom(g===SIN?'':g).toUpperCase()}*\n\n`)+gc.map((c,i)=>bloque(c,c.orden||i+1)).join('\n\n')}).join('\n\n');
+  const cuerpo=grupos.map((g,gi)=>{const gc=cs.filter(c=>(c.ruta||SIN)===g&&c.saldo>0.005);return(rid?'':`${gi?SEP+'\n':''}*${rutaNom(g===SIN?'':g).toUpperCase()}*\n\n`)+gc.map((c,i)=>bloque(c,c.orden||i+1)).join('\n\n')}).join('\n\n');
   const nv=cs.filter(c=>c.venc>0.005).length;
   const txt=[`*HOJA DE COBRO*`,`*${titulo}*`,fL(hoy()),r&&r.cobrador?`Responsable: ${r.cobrador}`:'',r&&r.dias?`Visita: ${r.dias}`:'','',SEP,'',cuerpo,'',SEP,`*TOTAL A COBRAR: ${money(tot)}*`,`Vencido: ${money(cs.reduce((s,c)=>s+c.venc,0))}`,`Clientes: ${cs.length}${nv?` (${nv} con atraso)`:''}`].filter((x,i)=>x!==''||i>4).join('\n').replace(/\n{3,}/g,'\n\n');
-  const tabla=`<table class="t"><thead><tr><th>#</th><th>Cliente</th>${rid?'':'<th>Ruta</th>'}<th class="n">Saldo</th><th class="n">Vencido</th><th>Cobrado</th></tr></thead><tbody>${cs.map((c,i)=>`<tr><td>${c.orden||i+1}</td><td><div class="nm">${esc(c.nombre)}</div>${c.tel?`<div class="mono">${esc(c.tel)}</div>`:''}${c.notas?`<div class="sub">${esc(c.notas)}</div>`:''}</td>${rid?'':`<td>${esc(rutaNom(c.ruta))}</td>`}<td class="n">${esc(money(c.saldo))}</td><td class="n">${esc(money(c.venc))}</td><td style="min-width:80px;border-bottom:1px solid var(--ink-soft)"></td></tr>`).join('')}</tbody><tfoot><tr><td colspan="${rid?2:3}">Total a cobrar</td><td class="n">${esc(money(tot))}</td><td class="n">${esc(money(cs.reduce((s,c)=>s+c.venc,0)))}</td><td></td></tr></tfoot></table>`;
+  const blank='<td style="min-width:70px;border-bottom:1px solid var(--ink-soft)"></td>';
+  const tabla=`<table class="t"><thead><tr><th>#</th><th>Cliente</th>${rid?'':'<th>Ruta</th>'}<th class="n">Deuda anterior</th><th>Monto</th><th>Abono</th><th>Deuda actual</th><th>Observaciones</th></tr></thead><tbody>${cs.map((c,i)=>`<tr><td>${i+1}</td><td><div class="nm">${esc(c.nombre)}</div>${c.tel?`<div class="mono">${esc(c.tel)}</div>`:''}${c.notas?`<div class="sub">${esc(c.notas)}</div>`:''}</td>${rid?'':`<td>${esc(rutaNom(c.ruta))}</td>`}<td class="n">${Math.abs(c.saldo)>0.005?esc(money(c.saldo)):''}</td>${blank}${blank}${blank}${blank}</tr>`).join('')}</tbody><tfoot><tr><td colspan="${rid?2:3}">Deuda total</td><td class="n">${esc(money(tot))}</td><td colspan="4"></td></tr></tfoot></table>`;
   $('#imprimir').innerHTML=`<h2>Hoja de cobro · ${esc(titulo)}</h2><p>${esc(fF(hoy()))}${r&&r.cobrador?' · Cobrador: '+esc(r.cobrador):''}${r&&r.dias?' · '+esc(r.dias):''}</p>${tabla}`;
   modal(`<h3>Hoja de cobro · ${esc(titulo)}</h3><p style="text-align:center">${cs.length} clientes por visitar${r&&r.cobrador?' · '+esc(r.cobrador):''}. Elige una ruta con F7 para ver solo esa.</p>${cs.length?tabla:'<p class="empty">No hay saldos pendientes en esta ruta.</p>'}
   <div class="modal__actions"><button class="btn-secundario" data-act="cancel">Cerrar <kbd>Esc</kbd></button><button class="btn-secundario" data-act="copy" data-txt="${esc(txt)}">Copiar</button><button class="btn-secundario" data-act="hoja-wa">WhatsApp</button><button class="btn-cobrar" data-act="print">Imprimir</button></div>`,null,true);
@@ -415,6 +437,275 @@ function confirmDel(){
   modal(`<form class="form"><h3>¿Eliminar a ${esc(c.nombre)}?</h3><p style="text-align:center">También se borrarán sus ${ms.length} movimientos.</p>${foot('Eliminar')}</form>`,async()=>{
     try{for(const [k] of ms)await store.del('movs',k);await store.del('clientes',id)}catch(e){fail(e);return'No se pudo eliminar.'}
     S.sel=null;toast('Cliente eliminado',async()=>{await store.set('clientes',id,c);for(const [k,m] of ms)await store.set('movs',k,m);S.sel=id});
+  });
+}
+
+/* ---------- visitas de ruta (como la hoja: monto, deuda anterior, abono, deuda actual) ---------- */
+const r2=n=>Math.round((+n||0)*100)/100;
+const fechaCorta=v=>(v.est?'≈ ':'')+fF(v.f);
+/* Saldo de un cliente antes de una visita (sin contar esa visita ni lo posterior a su fecha) */
+function saldoAntes(cid,f,visId){let s=0;for(const m of IDX.get(cid)||[]){if(visId&&m.vis===visId)continue;if(m.f>f)continue;s+=m.t==='cargo'?m.m:-m.m}return r2(s)}
+/* Clientes activos de una ruta: con saldo, nuevos o que salieron en sus últimas 8 visitas */
+function activos(ruta){
+  const ult=[...S.vi].filter(([,v])=>v.ruta===ruta).sort((a,b)=>a[1].f<b[1].f?1:-1).slice(0,8).map(([k])=>k),set=new Set(ult);
+  const vistos=new Set();for(const m of S.mv.values())if(m.vis&&set.has(m.vis))vistos.add(m.c);
+  for(const k of ult)for(const c of Object.keys(S.vi.get(k).obs||{}))vistos.add(c);
+  return[...S.cl].filter(([id,c])=>c.ruta===ruta&&(vistos.has(id)||!(IDX.get(id)||[]).length||Math.abs(A.all.find(x=>x.id===id)?.saldo||0)>0.005)).map(([id])=>id);
+}
+const ordenCli=(a,b)=>{const x=S.cl.get(a)||{},y=S.cl.get(b)||{};return(+x.orden||999)-(+y.orden||999)||String(x.nombre).localeCompare(String(y.nombre),'es')};
+function visitForm(vid,rutaIni,fechaIni){
+  if(!S.ru.size){toast('Primero crea una ruta con F6');rutasForm();return}
+  let v=vid&&S.vi.get(vid)?{...S.vi.get(vid)}:null;
+  if(!v){
+    const ruta=rutaIni||(S.ruta&&S.ruta!==SIN&&S.ru.has(S.ruta)?S.ruta:[...S.ru].sort((a,b)=>String(a[1].nombre).localeCompare(String(b[1].nombre),'es'))[0][0]),f=fechaIni||hoy();
+    const ex=[...S.vi].find(([,x])=>x.ruta===ruta&&x.f===f);
+    if(ex){vid=ex[0];v={...ex[1]}}else{vid=null;v={ruta,f,efectivo:null,otros:0,nota:'',obs:{}}}
+  }
+  const mine=[...S.mv].filter(([,m])=>vid&&m.vis===vid);
+  const rows=new Map();
+  const fila=c=>{if(!rows.has(c))rows.set(c,{c,m:'',ab:'',dev:'',nota:(v.obs||{})[c]||'',ant:saldoAntes(c,v.f,vid)});return rows.get(c)};
+  for(const [,m] of mine){const r=fila(m.c);if(m.t==='cargo')r.m=r2((+r.m||0)+m.m);else if(m.t==='abono')r.ab=r2((+r.ab||0)+m.m);else r.dev=r2((+r.dev||0)+m.m)}
+  for(const c of Object.keys(v.obs||{}))if(S.cl.has(c))fila(c);
+  if(!vid)for(const c of activos(v.ruta))fila(c);
+  const orden=()=>[...rows.keys()].sort(ordenCli);
+  const mover=new Set(),nuevos=new Map();let filtro='';
+  const act=r=>r2(r.ant+(+r.m||0)-(+r.ab||0)-(+r.dev||0));
+  const nom=c=>nuevos.get(c)||S.cl.get(c)?.nombre||'—';
+  const rowHtml=(r,i)=>`<div class="vr" data-c="${esc(r.c)}"><span class="vr__n">${i+1}</span><span class="vr__cli"><b>${esc(nom(r.c))}</b>${mover.has(r.c)?` <span class="sub">viene de ${esc(rutaNom(S.cl.get(r.c)?.ruta))}</span>`:''}${nuevos.has(r.c)?' <span class="sub">nuevo</span>':''}</span>
+    <span class="vr__ant" data-l="Deuda ant.">${esc(money(r.ant))}</span>
+    <label data-l="Monto"><input data-k="m" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(r.m)}" aria-label="Monto de ${esc(nom(r.c))}"></label>
+    <label data-l="Abono"><input data-k="ab" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(r.ab)}" aria-label="Abono de ${esc(nom(r.c))}"></label>
+    <label data-l="Dev./ajuste"><input data-k="dev" type="number" step="0.01" inputmode="decimal" value="${esc(r.dev)}" aria-label="Devolución o ajuste de ${esc(nom(r.c))}"></label>
+    <span class="vr__act" data-l="Deuda actual">${esc(money(act(r)))}</span>
+    <label class="vr__obs" data-l="Observaciones"><input data-k="nota" maxlength="140" value="${esc(r.nota)}" aria-label="Observaciones de ${esc(nom(r.c))}"></label></div>`;
+  const fuera=()=>[...S.cl].filter(([id])=>!rows.has(id)).sort((a,b)=>String(a[1].nombre).localeCompare(String(b[1].nombre),'es'));
+  const esExistente=!!vid;
+  modal(`<form class="form visita"><h3>${esExistente?'Visita de ruta':'Nueva visita de ruta'}</h3>
+  <div class="g2"><label>Ruta<select name="ruta" ${esExistente?'disabled':''}>${[...S.ru].sort((a,b)=>String(a[1].nombre).localeCompare(String(b[1].nombre),'es',{numeric:true})).map(([k,r])=>`<option value="${esc(k)}" ${k===v.ruta?'selected':''}>${esc(r.nombre)}</option>`).join('')}</select></label>
+  <label>Fecha<input name="f" type="date" required value="${esc(v.f)}"></label></div>
+  ${v.est?'<div class="aviso">Esta fecha se calculó al importar el Excel porque la hoja no la tenía. Si sabes la fecha real, cámbiala aquí.</div>':''}
+  <input id="vfil" type="search" placeholder="Filtrar clientes de la lista" autocomplete="off" style="padding:9px 12px;font-size:14px">
+  <div class="vr vr--h"><span>#</span><span>Cliente</span><span>Deuda ant.</span><span>Monto</span><span>Abono</span><span>Dev./ajuste</span><span>Deuda actual</span><span>Observaciones</span></div>
+  <div id="vrows"></div>
+  <div class="g2"><label>Agregar cliente de otra ruta<select id="vadd"><option value="">Elegir…</option>${fuera().map(([k,c])=>`<option value="${esc(k)}">${esc(c.nombre)} · ${esc(rutaNom(c.ruta))}</option>`).join('')}</select></label>
+  <label>Cliente nuevo<span style="display:flex;gap:6px"><input id="vnew" maxlength="120" placeholder="Nombre"><button type="button" class="btn-secundario" data-act="v-new" style="padding:0 14px">Agregar</button></span></label></div>
+  <div class="corte" id="vtot"></div>
+  <div class="g2"><label>Otros ingresos (+)<input name="otros" type="number" step="0.01" inputmode="decimal" value="${esc(v.otros||'')}" placeholder="0"></label><label>Efectivo entregado<input name="efectivo" type="number" step="0.01" inputmode="decimal" value="${esc(v.efectivo??'')}" placeholder="Lo que entregó el cobrador"></label></div>
+  <label>Nota de la visita<input name="nota" maxlength="300" value="${esc(v.nota)}"></label>
+  <p class="modal__msg"></p><div class="modal__actions">${esExistente?'<button type="button" class="btn-peligro" data-act="v-del">Eliminar visita</button>':''}<button type="button" class="btn-secundario" data-act="cancel">Cancelar <kbd>Esc</kbd></button><button class="btn-cobrar" type="submit">Guardar visita</button></div></form>`,async fd=>{
+    const f=fd.get('f');if(!f)return'Indica la fecha.';
+    const ruta=esExistente?v.ruta:fd.get('ruta');
+    if(!esExistente&&[...S.vi].some(([,x])=>x.ruta===ruta&&x.f===f))return'Ya hay una visita de esta ruta en esa fecha; ábrela desde F9 Visitas.';
+    if(esExistente&&f!==v.f&&[...S.vi].some(([k,x])=>k!==vid&&x.ruta===ruta&&x.f===f))return'Ya hay otra visita de esta ruta en esa fecha.';
+    for(const r of rows.values())if((+r.m||0)<0||(+r.ab||0)<0)return`Revisa ${nom(r.c)}: monto y abono no pueden ser negativos.`;
+    const id=vid||nid(),ts=Date.now(),ops=[],usados=new Set(),prev=new Map(mine.map(([k,m])=>[m.c+'|'+m.t,k])),obs={};
+    for(const [c,n] of nuevos)ops.push(['set','clientes',c,{nombre:n,ruta,orden:0,tel:'',email:'',limite:0,notas:'',ts}]);
+    for(const c of mover){const cl=S.cl.get(c);if(cl)ops.push(['set','clientes',c,{...cl,ruta}])}
+    for(const r of rows.values()){
+      if(r.nota.trim())obs[r.c]=r.nota.trim();
+      for(const [t,val,n] of [['cargo',r2(r.m),'Venta en ruta'],['abono',r2(r.ab),'Abono en ruta'],['ajuste',r2(r.dev),'Devolución / ajuste']]){
+        if(!val)continue;const k=prev.get(r.c+'|'+t)||nid();usados.add(k);
+        ops.push(['set','movs',k,{c:r.c,t,m:val,f,v:t==='cargo'?addDays(f,7):'',n,vis:id,ts:(S.mv.get(k)||{}).ts||ts}]);
+      }
+    }
+    for(const [k] of mine)if(!usados.has(k))ops.push(['del','movs',k]);
+    const ef=fd.get('efectivo');
+    ops.push(['set','visitas',id,{ruta,f,est:!!v.est&&f===v.f,efectivo:ef===''?null:r2(ef),otros:r2(fd.get('otros')),nota:fd.get('nota').trim(),obs,src:v.src||'',ts:v.ts||ts}]);
+    try{await store.bulk(ops)}catch(e){fail(e);return'No se pudo guardar.'}
+    toast(esExistente?'Visita actualizada':'Visita registrada');
+  },'xl');
+  const card=$('#card');
+  const pintarTot=()=>{
+    const rs=[...rows.values()],sum=k=>r2(rs.reduce((s,r)=>s+(+r[k]||0),0));
+    const ab=sum('ab'),otros=r2(card.querySelector('[name=otros]').value),efs=card.querySelector('[name=efectivo]').value,esp=r2(ab+otros),dif=efs===''?null:r2(+efs-esp);
+    $('#vtot').innerHTML=`<div><small>Vendido</small><b>${esc(money(sum('m')))}</b></div><div><small>Abonos</small><b>${esc(money(ab))}</b></div><div><small>Dev./ajustes</small><b>${esc(money(sum('dev')))}</b></div><div><small>Deuda actual</small><b>${esc(money(rs.reduce((s,r)=>s+act(r),0)))}</b></div><div><small>Esperado</small><b>${esc(money(esp))}</b></div><div><small>Diferencia</small><b style="color:${dif===null?'var(--ink-soft)':dif<-0.005?'var(--danger)':'var(--accent-dark)'}">${dif===null?'—':(dif>0?'+':'')+esc(money(dif))}</b></div>`;
+  };
+  const pintar=()=>{const q=filtro.toLowerCase();$('#vrows').innerHTML=orden().map((c,i)=>[c,i]).filter(([c])=>!q||nom(c).toLowerCase().includes(q)).map(([c,i])=>rowHtml(rows.get(c),i)).join('')||'<p class="empty" style="padding:16px">No hay clientes en esta lista. Agrégalos abajo.</p>';pintarTot()};
+  pintar();
+  if(!esExistente){
+    card.querySelector('[name=ruta]').addEventListener('change',e=>visitForm(null,e.target.value,card.querySelector('[name=f]').value));
+    card.querySelector('[name=f]').addEventListener('change',e=>{if(e.target.value)visitForm(null,card.querySelector('[name=ruta]').value,e.target.value)});
+  }else card.querySelector('[name=f]').addEventListener('change',e=>{if(!e.target.value)return;v.f=e.target.value;for(const r of rows.values())r.ant=saldoAntes(r.c,v.f,vid);pintar()});
+  $('#vfil').addEventListener('input',e=>{filtro=e.target.value;pintar()});
+  card.querySelector('[name=otros]').addEventListener('input',pintarTot);card.querySelector('[name=efectivo]').addEventListener('input',pintarTot);
+  $('#vrows').addEventListener('input',e=>{const k=e.target.dataset.k,row=e.target.closest('.vr');if(!k||!row)return;const r=rows.get(row.dataset.c);r[k]=e.target.value;if(k!=='nota'){row.querySelector('.vr__act').textContent=money(act(r));pintarTot()}});
+  $('#vrows').addEventListener('keydown',e=>{if(e.key!=='Enter'||!e.target.dataset.k)return;e.preventDefault();const all=[...$('#vrows').querySelectorAll('input[data-k]')],i=all.indexOf(e.target);(all[i+4]||all[i+1])?.focus()});
+  $('#vadd').addEventListener('change',e=>{const c=e.target.value;if(!c)return;if(S.cl.get(c)?.ruta!==v.ruta)mover.add(c);fila(c);e.target.querySelector(`option[value="${CSS.escape(c)}"]`)?.remove();e.target.value='';filtro='';$('#vfil').value='';pintar();$('#vrows').querySelector(`.vr[data-c="${CSS.escape(c)}"] input`)?.focus()});
+  card.onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;
+    if(b.dataset.act==='v-new'){const n=$('#vnew').value.trim().replace(/\s+/g,' ');if(!n)return;const c=nid();nuevos.set(c,n);rows.set(c,{c,m:'',ab:'',dev:'',nota:'',ant:0});$('#vnew').value='';filtro='';$('#vfil').value='';pintar();$('#vrows').querySelector(`.vr[data-c="${c}"] input`)?.focus()}
+    else if(b.dataset.act==='v-del')delVisita(vid)};
+}
+async function delVisita(id){
+  const v=S.vi.get(id);if(!v)return;const ms=[...S.mv].filter(([,m])=>m.vis===id);
+  try{await store.bulk([...ms.map(([k])=>['del','movs',k]),['del','visitas',id]])}catch(e){fail(e);return}
+  close();toast('Visita eliminada',()=>store.bulk([['set','visitas',id,v],...ms.map(([k,m])=>['set','movs',k,m])]));
+}
+function statsVisitas(){const st=new Map();for(const m of S.mv.values()){if(!m.vis)continue;let x=st.get(m.vis);if(!x)st.set(m.vis,x={cl:new Set(),m:0,ab:0,dev:0});x.cl.add(m.c);if(m.t==='cargo')x.m+=m.m;else if(m.t==='abono')x.ab+=m.m;else x.dev+=m.m}return st}
+let histMax=60;
+function histForm(){
+  const rid=S.ruta&&S.ruta!==SIN?S.ruta:'',st=statsVisitas();
+  const vs=[...S.vi].map(([id,v])=>({id,...v})).filter(v=>!rid||v.ruta===rid).sort((a,b)=>a.f<b.f?1:a.f>b.f?-1:String(rutaNom(a.ruta)).localeCompare(rutaNom(b.ruta)));
+  const fila=v=>{const x=st.get(v.id)||{cl:new Set(),m:0,ab:0},esp=x.ab+(v.otros||0),dif=v.efectivo==null?null:r2(v.efectivo-esp);
+    return`<tr class="sel" data-act="v-open" data-id="${esc(v.id)}" tabindex="0"><td>${esc(fechaCorta(v))}</td>${rid?'':`<td>${esc(rutaNom(v.ruta))}</td>`}<td class="n">${x.cl.size}</td><td class="n">${esc(m0(x.m))}</td><td class="n">${esc(m0(x.ab))}</td><td class="n">${v.efectivo==null?'—':esc(m0(v.efectivo))}</td><td class="n" style="${dif!=null&&dif<-0.5?'color:var(--danger)':''}">${dif==null?'—':(dif>0?'+':'')+esc(money(dif))}</td></tr>`};
+  modal(`<h3>Visitas${rid?' · '+esc(rutaNom(rid)):''}</h3><p style="text-align:center">${vs.length} visitas${rid?'':' de todas las rutas'}. Toca una para verla o corregirla.${vs.some(v=>v.est)?' Las fechas con ≈ se calcularon al importar.':''}</p>
+  ${vs.length?`<div style="overflow-x:auto"><table class="t stack"><thead><tr><th>Fecha</th>${rid?'':'<th>Ruta</th>'}<th class="n">Clientes</th><th class="n">Vendido</th><th class="n">Cobrado</th><th class="n">Efectivo</th><th class="n">Diferencia</th></tr></thead><tbody>${vs.slice(0,histMax).map(fila).join('')}</tbody></table></div>${vs.length>histMax?`<button class="btn-secundario" data-act="h-mas">Mostrar más (${vs.length-histMax} restantes)</button>`:''}`:'<p class="empty">Todavía no hay visitas. Registra una con F3 o importa tu Excel.</p>'}
+  <div class="modal__actions" style="flex-wrap:wrap"><button class="btn-secundario" data-act="imp">Importar Excel</button><button class="btn-secundario" data-act="csv">Copiar CSV</button><button class="btn-secundario" data-act="cancel">Cerrar <kbd>Esc</kbd></button><button class="btn-cobrar" data-act="v-nueva">Nueva visita <kbd>F3</kbd></button></div>`,null,'xl');
+}
+
+/* ---------- importar el Excel de rutas (una hoja por ruta, un bloque por visita) ---------- */
+async function cargarXLSX(){
+  if(window.XLSX)return;
+  await new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=()=>ko(new Error('red'));document.head.appendChild(s)});
+}
+const normN=s=>String(s).trim().replace(/\s+/g,' ').toUpperCase();
+const sinAcento=s=>normN(s).normalize('NFD').replace(/[̀-ͯ]/g,'');
+const titulo=s=>String(s).trim().toLowerCase().replace(/(^|\s)\S/g,x=>x.toUpperCase());
+const isoD=d=>iso(new Date(d.getTime()+12*3600e3));
+function dist(a,b){if(Math.abs(a.length-b.length)>2)return 99;const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]}
+function leerLibro(wb){
+  const num=v=>typeof v==='number'&&isFinite(v),hojas=[];
+  for(const nombre of wb.SheetNames){
+    const filas=XLSX.utils.sheet_to_json(wb.Sheets[nombre],{header:1,raw:true,defval:null});
+    const bloques=[];let cur=null,pend=null;
+    for(const r0 of filas){
+      const r=r0||[],up=r.map(v=>typeof v==='string'?v.trim().toUpperCase():'');
+      /* encabezado: trae MONTO y ABONO (a veces la celda CLIENTE quedó con otro valor) */
+      if(up.includes('MONTO')&&up.some(u=>u.startsWith('ABONO'))){
+        const ix=p=>up.findIndex(u=>u.startsWith(p));
+        cur={fecha:pend,rows:[],foot:[],footM:[],efe:null,col:{no:ix('NO.'),cli:up.includes('CLIENTE')?up.indexOf('CLIENTE'):up.indexOf('MONTO')-1,m:ix('MONTO'),ant:ix('DEUDA ANT'),ab:ix('ABONO'),act:ix('DEUDA ACT')}};bloques.push(cur);pend=null;continue;
+      }
+      const dt=r.find(v=>v instanceof Date&&!isNaN(v));if(dt)pend=dt;
+      if(!cur)continue;
+      const c=cur.col,g=k=>c[k]>=0?r[c[k]]:null;let n=typeof g('cli')==='string'?normN(g('cli')):'';
+      if(!n&&num(g('no'))&&num(g('m')))n='SIN NOMBRE';
+      if(n==='EFECTIVO'){const x=r.slice(c.cli+1).find(num);if(x!=null)cur.efe=x;continue}
+      if(n&&!/^(TOTAL|VENTA RUTA|GASTO)/.test(n)&&['m','ant','ab','act'].some(k=>num(g(k)))){
+        let obs=r.slice(Math.max(c.act,c.ab)+1).filter(v=>v!=null&&v!=='').map(v=>v instanceof Date?isoD(v):String(v)).join(' ');
+        if(typeof g('ab')==='string')obs=(g('ab').trim()+' '+obs).trim();
+        cur.rows.push({n,abVacio:g('ab')==null||g('ab')==='',m:num(g('m'))?g('m'):0,ant:num(g('ant'))?g('ant'):null,ab:num(g('ab'))?g('ab'):0,act:num(g('act'))?g('act'):null,obs:obs.slice(0,140)});
+      }else if(!n){if(num(g('ab'))){const ie=up.indexOf('EFECTIVO');if(ie>=0&&ie<c.ab)cur.efe=g('ab');cur.foot.push(g('ab'))}else if(num(g('m')))cur.footM.push(g('m'))}
+    }
+    /* bloque de contado: solo trae MONTO (sin abonos) y los totales van en esa columna: se tomó todo como pagado */
+    for(const b of bloques)if(b.rows.some(r=>r.m>0)&&(b.rows.every(r=>r.abVacio)||(b.footM.length&&!b.foot.length))){b.rows.forEach(r=>{if(r.abVacio)r.ab=r.m});if(!b.foot.length)b.foot=b.footM;b.contado=true}
+    const vis=bloques.filter(b=>b.rows.some(r=>r.m>0||r.ab>0));
+    for(const b of vis){
+      const ab=r2(b.rows.reduce((s,r)=>s+r.ab,0));b.efectivo=null;b.otros=0;
+      let ie=b.efe!=null?b.foot.lastIndexOf(b.efe):-1;if(ie<0&&b.foot.length>=4)ie=b.foot.length-2;
+      if(b.efe!=null&&ie<0){b.efectivo=b.efe}
+      else if(ie>=1){const esp=b.foot[ie-1];b.efectivo=b.foot[ie];b.otros=r2(esp-(Math.abs(b.foot[0]-ab)<1?b.foot[0]:ab));if(b.otros<0||b.otros>5000)b.otros=0}
+    }
+    /* fechas: las de la hoja que van en orden (≥5 días por visita); las demás se reparten entre ellas */
+    let ds=vis.map(b=>b.fecha?isoD(b.fecha):null);
+    const yrs=ds.filter(Boolean).map(d=>+d.slice(0,4)).sort(),ym=yrs[yrs.length>>1];
+    ds=ds.map(d=>d&&+d.slice(0,4)!==ym?ym+d.slice(4):d);
+    const idx=ds.map((d,i)=>d?i:-1).filter(i=>i>=0),best={};
+    for(const [k,i] of idx.entries()){best[i]=[1,null];for(const j of idx.slice(0,k))if(diff(ds[i],ds[j])>=5*(i-j)&&best[j][0]+1>best[i][0])best[i]=[best[j][0]+1,j]}
+    let fin=idx.length?idx.reduce((a,i)=>best[i][0]>best[a][0]?i:a,idx[0]):null;const cad=[];while(fin!=null){cad.unshift(fin);fin=best[fin][1]}
+    const out=vis.map(()=>null);cad.forEach(i=>out[i]=ds[i]);
+    if(cad.length){
+      for(let i=cad[0]-1;i>=0;i--)out[i]=addDays(out[i+1],-7);
+      for(let k=0;k+1<cad.length;k++){const a=cad[k],b=cad[k+1],dd=diff(out[b],out[a]);for(let i=a+1;i<b;i++)out[i]=addDays(out[a],Math.round(dd*(i-a)/(b-a)))}
+      for(let i=cad[cad.length-1]+1;i<vis.length;i++)out[i]=addDays(out[i-1],7);
+    }else for(let i=vis.length-1;i>=0;i--)out[i]=addDays(i===vis.length-1?addDays(hoy(),-7):out[i+1],-7);
+    const cs=new Set(cad);vis.forEach((b,i)=>{b.f=out[i];b.est=!cs.has(i)});
+    hojas.push({nombre,vis,conFecha:cad.length,descartadas:idx.length-cad.length,clientes:new Set(vis.flatMap(b=>b.rows.map(r=>r.n))).size});
+  }
+  return hojas;
+}
+function simular(hojas,reemplazar){
+  const ts=Date.now(),ops=[],rutaDe=new Map();
+  const rutaPorNombre=new Map([...S.ru].map(([k,r])=>[sinAcento(r.nombre),k]));
+  for(const h of hojas){let k=rutaPorNombre.get(sinAcento(h.nombre));if(!k){k=nid();ops.push(['set','rutas',k,{nombre:titulo(h.nombre),cobrador:'',tel:'',dias:'',ts}]);rutaPorNombre.set(sinAcento(h.nombre),k)}rutaDe.set(h,k)}
+  const viejos=reemplazar?{vi:[...S.vi].filter(([,v])=>v.src==='xlsx'),mv:[...S.mv].filter(([,m])=>m.src==='xlsx')}:{vi:[],mv:[]};
+  const quitarMv=new Set(viejos.mv.map(([k])=>k)),clis=[],porNombre=new Map(),saldo=new Map(),ultimo=new Map();
+  /* los clientes que ya existen cuentan, salvo los que solo tienen movimientos importados (se vuelven a crear) */
+  const soloImp=new Set();if(reemplazar)for(const [id,c] of S.cl){if(c.src!=='xlsx')continue;const ms=IDX.get(id)||[];if(ms.every(m=>quitarMv.has(m.id)))soloImp.add(id)}
+  for(const [id,c] of S.cl){if(soloImp.has(id))continue;const n=normN(c.nombre);const o={id,n,ruta:c.ruta,doc:c,nuevo:false};clis.push(o);(porNombre.get(n)||porNombre.set(n,[]).get(n)).push(o);saldo.set(id,0)}
+  const visitas=hojas.flatMap(h=>h.vis.map(b=>({...b,ruta:rutaDe.get(h)}))).sort((a,b)=>a.f<b.f?-1:a.f>b.f?1:0);
+  let movidos=new Set(),parecidos=[];
+  for(const b of visitas){
+    const vid=nid(),usados=new Set(),obs={};
+    for(const r of b.rows){
+      const cands=(porNombre.get(r.n)||[]).filter(c=>!usados.has(c.id));
+      let p=cands.find(c=>c.ruta===b.ruta);
+      if(!p&&r.ant!=null)p=cands.find(c=>Math.abs(saldo.get(c.id)-r.ant)<1);
+      /* nombre mal escrito: solo si la deuda anterior coincide con la de un cliente de la misma ruta con nombre casi igual */
+      if(!p&&r.ant>0&&r.n.length>=4&&!/\d/.test(r.n))p=clis.find(c=>c.ruta===b.ruta&&!usados.has(c.id)&&!/\d/.test(c.n)&&dist(c.n,r.n)<=2&&Math.abs(saldo.get(c.id)-r.ant)<1);
+      if(p&&p.n!==r.n)parecidos.push(r.n+' → '+p.n);
+      if(!p){p={id:nid(),n:r.n,ruta:b.ruta,nuevo:true};clis.push(p);(porNombre.get(r.n)||porNombre.set(r.n,[]).get(r.n)).push(p);saldo.set(p.id,0)}
+      else if(p.ruta!==b.ruta){movidos.add(p.id);p.ruta=b.ruta}
+      usados.add(p.id);ultimo.set(p.id,{f:b.f,i:b.rows.indexOf(r)+1});
+      const antes=saldo.get(p.id),tgt=r.act!=null?r.act:0,dev=r2(antes+r.m-r.ab-tgt);
+      if(r.m>0)ops.push(['set','movs',nid(),{c:p.id,t:'cargo',m:r2(r.m),f:b.f,v:addDays(b.f,7),n:'Venta en ruta',vis:vid,src:'xlsx',ts}]);
+      if(r.ab>0)ops.push(['set','movs',nid(),{c:p.id,t:'abono',m:r2(r.ab),f:b.f,v:'',n:'Abono en ruta',vis:vid,src:'xlsx',ts}]);
+      if(Math.abs(dev)>=0.01)ops.push(['set','movs',nid(),{c:p.id,t:'ajuste',m:dev,f:b.f,v:'',n:'Diferencia en la hoja',vis:vid,src:'xlsx',ts}]);
+      saldo.set(p.id,r2(tgt));if(r.obs)obs[p.id]=r.obs;
+    }
+    ops.push(['set','visitas',vid,{ruta:b.ruta,f:b.f,est:b.est,efectivo:b.efectivo,otros:b.otros,nota:'',obs,src:'xlsx',ts}]);
+  }
+  for(const c of clis){
+    if(c.nuevo)ops.unshift(['set','clientes',c.id,{nombre:c.n,ruta:c.ruta,orden:ultimo.get(c.id)?.i||0,tel:'',email:'',limite:0,notas:'',src:'xlsx',ts}]);
+    else if(ultimo.has(c.id)&&(c.ruta!==c.doc.ruta||!c.doc.orden))ops.unshift(['set','clientes',c.id,{...c.doc,ruta:c.ruta,orden:c.doc.orden||ultimo.get(c.id).i}]);
+  }
+  const borrar=[...viejos.vi.map(([k])=>['del','visitas',k]),...viejos.mv.map(([k])=>['del','movs',k]),...[...soloImp].map(k=>['del','clientes',k])];
+  const porCobrar=[...saldo.values()].reduce((s,v)=>s+Math.max(v,0),0);
+  return{ops:[...borrar,...ops],visitas:visitas.length,clientes:clis.filter(c=>c.nuevo).length,movidos:movidos.size,estimadas:visitas.filter(v=>v.est).length,porCobrar,parecidos:[...new Set(parecidos)],
+    conSaldo:[...saldo].filter(([,v])=>v>0.005).length};
+}
+let impHojas=null;
+function importForm(){
+  impHojas=null;
+  const previos=[...S.vi.values()].some(v=>v.src==='xlsx');
+  modal(`<div class="form"><h3>Importar Excel de rutas</h3>
+  <p>Cada hoja es una ruta y cada bloque con encabezado <b>CLIENTE · MONTO · DEUDA ANTERIOR · ABONO · DEUDA ACTUAL</b> es una visita. Se toma la <b>deuda actual</b> de la hoja como la buena; si no cuadra con monto y abono, la diferencia queda como ajuste.</p>
+  <label>Archivo de Excel (.xlsx)<input type="file" id="impFile" accept=".xlsx,.xls,.xlsm"></label>
+  <div id="impPrev"></div>
+  ${previos?`<label style="flex-direction:row;align-items:center;gap:8px;font-weight:500"><input type="checkbox" id="impRep" checked style="width:auto"> Reemplazar lo que importé antes (lo que capturaste en la app no se toca)</label>`:''}
+  <p class="modal__msg" id="impMsg"></p>
+  <div class="modal__actions"><button type="button" class="btn-secundario" data-act="cancel">Cancelar <kbd>Esc</kbd></button><button type="button" class="btn-cobrar" id="impGo" data-act="imp-go" disabled>Importar</button></div></div>`,null,true);
+  $('#impFile').addEventListener('change',async e=>{
+    const file=e.target.files[0];if(!file)return;$('#impMsg').textContent='';$('#impPrev').innerHTML='<p>Leyendo el archivo…</p>';$('#impGo').disabled=true;
+    try{await cargarXLSX()}catch(err){$('#impPrev').innerHTML='';$('#impMsg').textContent='No se pudo cargar el lector de Excel. Revisa tu conexión a internet e intenta de nuevo.';return}
+    try{impHojas=leerLibro(XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true}))}catch(err){$('#impPrev').innerHTML='';$('#impMsg').textContent='No pude leer ese archivo. ¿Es un Excel con las hojas de ruta?';return}
+    impHojas=impHojas.filter(h=>h.vis.length);
+    if(!impHojas.length){$('#impPrev').innerHTML='';$('#impMsg').textContent='No encontré bloques con CLIENTE, MONTO, ABONO en ninguna hoja.';return}
+    $('#impPrev').innerHTML=`<div class="lbl" style="margin-top:4px">Hojas encontradas (desmarca las que no son rutas)</div><table class="t"><thead><tr><th></th><th>Hoja</th><th class="n">Visitas</th><th class="n">Clientes</th><th>Fechas</th></tr></thead><tbody>${impHojas.map((h,i)=>`<tr><td><input type="checkbox" data-h="${i}" ${h.vis.length>=2&&h.conFecha?'checked':''} aria-label="Importar ${esc(h.nombre)}"></td><td class="nm">${esc(h.nombre)}</td><td class="n">${h.vis.length}</td><td class="n">${h.clientes}</td><td class="sub">${esc(fF(h.vis[0].f))} – ${esc(fF(h.vis[h.vis.length-1].f))}<br>${h.conFecha} con fecha en la hoja${h.descartadas?`, ${h.descartadas} fuera de orden`:''}</td></tr>`).join('')}</tbody></table>`;
+    $('#impGo').disabled=false;
+  });
+}
+async function importar(){
+  if(!impHojas)return;const sel=impHojas.filter((h,i)=>$(`#impPrev [data-h="${i}"]`)?.checked);
+  if(!sel.length){$('#impMsg').textContent='Marca al menos una hoja.';return}
+  $('#impGo').disabled=true;$('#impMsg').style.color='var(--ink-soft)';$('#impMsg').textContent='Importando…';
+  const res=simular(sel,!!$('#impRep')?.checked);
+  try{await store.bulk(res.ops,n=>{$('#impMsg').textContent=`Guardando… ${n} de ${res.ops.length}`})}catch(e){$('#impMsg').style.color='';$('#impMsg').textContent=e&&e.code==='quota_exceeded'?'No cupo en la memoria de este navegador.':'No se pudo guardar. Intenta de nuevo.';$('#impGo').disabled=false;return}
+  S.ruta='';render();
+  modal(`<h3>Historial importado</h3>
+  <div class="row"><span>Visitas</span><strong>${res.visitas}</strong></div>
+  <div class="row"><span>Clientes nuevos</span><strong>${res.clientes}</strong></div>
+  <div class="row"><span>Clientes que cambiaron de ruta</span><strong>${res.movidos}</strong></div>
+  <div class="row"><span>Visitas con fecha calculada (≈)</span><strong>${res.estimadas}</strong></div>
+  <div class="row"><span>Clientes con deuda</span><strong>${res.conSaldo}</strong></div>
+  <div class="row row--total" style="border:0;border-top:1px solid var(--line);padding-top:8px"><div><small>Por cobrar según la hoja</small>${esc(money(res.porCobrar))}</div></div>
+  ${res.parecidos.length?`<p>Junté nombres muy parecidos en la misma ruta: ${esc(res.parecidos.slice(0,12).join(', '))}${res.parecidos.length>12?'…':''}.</p>`:''}
+  <p>Si un cliente quedó repetido con otro nombre (por ejemplo DICONSA M y DICONSAM), ábrelo y usa <b>Unir con otro cliente</b>.</p>
+  <div class="modal__actions"><button class="btn-secundario" data-act="v-hist">Ver visitas <kbd>F9</kbd></button><button class="btn-cobrar" data-act="cancel">Listo</button></div>`,null);
+}
+/* ---------- unir clientes repetidos ---------- */
+function unirForm(){
+  const c=S.cl.get(S.sel);if(!c)return;const id=S.sel;
+  const otros=[...S.cl].filter(([k])=>k!==id).sort((a,b)=>String(a[1].nombre).localeCompare(String(b[1].nombre),'es'));
+  modal(`<form class="form"><h3>Unir a ${esc(c.nombre)} con otro cliente</h3><p style="text-align:center">Sus movimientos y visitas pasan al cliente que elijas, y ${esc(c.nombre)} se elimina. Úsalo cuando el mismo cliente quedó con dos nombres.</p>
+  <label>Pasar todo a<select name="dest" required><option value="">Elegir cliente…</option>${otros.map(([k,x])=>`<option value="${esc(k)}">${esc(x.nombre)} · ${esc(rutaNom(x.ruta))}</option>`).join('')}</select></label>${foot('Unir')}</form>`,async f=>{
+    const dest=f.get('dest');if(!dest)return'Elige el cliente.';
+    const ops=[],ms=[...S.mv].filter(([,m])=>m.c===id),vs=[...S.vi].filter(([,v])=>v.obs&&v.obs[id]);
+    /* si los dos salen en la misma visita, sus montos se suman en una sola línea */
+    const destMv=new Map([...S.mv].filter(([,m])=>m.c===dest&&m.vis).map(([k,m])=>[m.vis+'|'+m.t,[k,m]]));
+    for(const [k,m] of ms){const d=m.vis&&destMv.get(m.vis+'|'+m.t);if(d){ops.push(['set','movs',d[0],{...d[1],m:r2(d[1].m+m.m)}]);d[1]={...d[1],m:r2(d[1].m+m.m)};ops.push(['del','movs',k])}else ops.push(['set','movs',k,{...m,c:dest}])}
+    for(const [k,v] of vs){const obs={...v.obs};obs[dest]=[obs[dest],obs[id]].filter(Boolean).join(' · ');delete obs[id];ops.push(['set','visitas',k,{...v,obs}])}
+    ops.push(['del','clientes',id]);
+    try{await store.bulk(ops)}catch(e){fail(e);return'No se pudo unir.'}
+    S.sel=dest;toast(`${c.nombre} quedó unido a ${S.cl.get(dest)?.nombre||'el otro cliente'}`);
   });
 }
 
@@ -444,27 +735,27 @@ const FK=[
   {k:'Escape',l:'Limpiar filtros',a:()=>{S.q='';$('#q').value='';S.f='todos';S.age=-1;S.ruta='';render()}},
   {k:'F1',l:'Buscar cliente',a:()=>$('#q').focus()},
   {k:'F2',l:'Nuevo cliente',a:()=>clientForm()},
-  {k:'F3',l:'Abono',a:()=>movForm(null,'abono'),p:1},
-  {k:'F4',l:'Cargo',a:()=>movForm(null,'cargo')},
+  {k:'F3',l:'Visita de ruta',a:()=>visitForm(),p:1},
+  {k:'F4',l:'Abono o cargo',a:()=>movForm(null,'abono')},
   {k:'F5',l:'WhatsApp',a:()=>S.sel?remForm():toast('Primero selecciona un cliente')},
   {k:'F6',l:'Rutas',a:()=>rutasForm()},
   {k:'F7',l:'Elegir ruta',a:()=>pickRuta()},
   {k:'F8',l:'Hoja de cobro',a:()=>hojaRuta()},
-  {k:'F9',l:'Copiar CSV',a:()=>copy(csv())},
+  {k:'F9',l:'Visitas',a:()=>histForm()},
   {k:'F10',l:'Editar cliente',a:()=>S.sel?clientForm(S.sel):toast('Primero selecciona un cliente')}];
 $('#fkeys').innerHTML=FK.map((f,i)=>`<button class="fkey ${f.p?'fkey--primary':''}" data-fk="${i}"><span class="fkey__key">${f.k==='Escape'?'Esc':f.k}</span><span class="fkey__label">${f.l}</span></button>`).join('');
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&abierto()){e.preventDefault();close();return}
   if(e.key==='Escape'&&$('#ficha').classList.contains('open')){$('#ficha').classList.remove('open');return}
   const f=FK.find(x=>x.k===e.key);
-  if(f&&!abierto()&&S.ready>=3){e.preventDefault();f.a();return}
+  if(f&&!abierto()&&S.ready>=NREADY){e.preventDefault();f.a();return}
   if(f&&abierto()&&e.key!=='Escape')e.preventDefault();
-  if((e.key==='Enter'||e.key===' ')&&e.target.matches('tr[data-act]')){e.preventDefault();e.target.click()}
+  if((e.key==='Enter'||e.key===' ')&&e.target.matches('tr[data-act]')&&!e.target.closest('#vrows')){e.preventDefault();e.target.click()}
 });
 
 /* ---------- clics ---------- */
 document.addEventListener('click',e=>{
-  const fk=e.target.closest('[data-fk]');if(fk){if(S.ready>=3)FK[+fk.dataset.fk].a();return}
+  const fk=e.target.closest('[data-fk]');if(fk){if(S.ready>=NREADY)FK[+fk.dataset.fk].a();return}
   const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,id=el.dataset.id;
   if(a==='sel'){S.sel=id;render();$('#ficha').classList.add('open')}
   else if(a==='close')$('#ficha').classList.remove('open');
@@ -475,12 +766,14 @@ document.addEventListener('click',e=>{
   else if(a==='pick-ruta')pickRuta();
   else if(a==='rutas')rutasForm();else if(a==='ruta-ed')rutasForm(id);else if(a==='ruta-del')delRuta(id);
   else if(a==='new-client')clientForm();else if(a==='edit-client')clientForm(S.sel);else if(a==='del-client')confirmDel();
-  else if(a==='mov')movForm(null,el.dataset.t);else if(a==='edit-mov')movForm(id);
+  else if(a==='mov')movForm(null,el.dataset.t);else if(a==='edit-mov'){const m=S.mv.get(id);if(m&&m.vis&&S.vi.has(m.vis))visitForm(m.vis);else movForm(id)}
   else if(a==='del-mov'){const m=S.mv.get(id);if(m)store.del('movs',id).then(()=>toast('Movimiento eliminado',()=>store.set('movs',id,m))).catch(fail)}
   else if(a==='rem')remForm();else if(a==='copy-rem')copy($('#rt').value);else if(a==='copy')copy(el.dataset.txt);
   else if(a==='hoja-wa')hojaWa();
   else if(a==='print'){try{window.print()}catch(err){}}
   else if(a==='demo')demo();else if(a==='cancel')close();
+  else if(a==='v-open')visitForm(id);else if(a==='v-nueva')visitForm();else if(a==='v-hist')histForm();else if(a==='h-mas'){histMax+=200;histForm()}
+  else if(a==='imp')importForm();else if(a==='imp-go')importar();else if(a==='csv')copy(csv());else if(a==='unir')unirForm();
 });
 $('#q').addEventListener('input',e=>{S.q=e.target.value;if(A)renderList()});
 $('#orden').addEventListener('change',e=>{S.orden=e.target.value;if(A)renderList()});
@@ -504,18 +797,19 @@ function goLocal(){
   status('warn','Modo local (este equipo)');
   try{local=JSON.parse(localStorage.getItem('cxc_pdv'))}catch(e){}
   if(!local||typeof local!=='object')local={};COLS.forEach(k=>{if(!local[k]||typeof local[k]!=='object')local[k]={}});
-  S.ready=3;fromLocal();
+  S.ready=NREADY;fromLocal();
 }
 (async()=>{
   try{db=window.claude&&await window.claude.use('db')}catch(e){db=null}
   if(!db){goLocal();return}
   const got=new Set();
-  const timer=setTimeout(()=>{if(S.ready<3){status('','Sin conexión');$('#lista').innerHTML='<p class="empty">No se puede conectar con los datos todavía. Seguimos intentando.</p>'}},10000);
+  const timer=setTimeout(()=>{if(S.ready<NREADY){status('','Sin conexión');$('#lista').innerHTML='<p class="empty">No se puede conectar con los datos todavía. Seguimos intentando.</p>'}},10000);
   const err=()=>{clearTimeout(timer);status('','Error de conexión');$('#lista').innerHTML='<p class="empty">No se pudieron cargar los datos. Recarga la página más tarde.</p>'};
-  const sub=(col,key,ok)=>db.collection(col).onSnapshot(s=>{S[key]=new Map(s.docs.map(d=>[d.id,d.data()]).filter(([,v])=>v&&ok(v)));if(!got.has(col)){got.add(col);S.ready=got.size}if(S.ready>=3){clearTimeout(timer);status('ok','Conectado')}render()},err);
+  const sub=(col,key,ok)=>db.collection(col).onSnapshot(s=>{S[key]=new Map(s.docs.map(d=>[d.id,d.data()]).filter(([,v])=>v&&ok(v)));if(!got.has(col)){got.add(col);S.ready=got.size}if(S.ready>=NREADY){clearTimeout(timer);status('ok','Conectado')}render()},err);
   sub('clientes','cl',v=>typeof v.nombre==='string');
   sub('movs','mv',v=>typeof v.m==='number'&&typeof v.f==='string');
   sub('rutas','ru',v=>typeof v.nombre==='string');
+  sub('visitas','vi',v=>typeof v.f==='string'&&typeof v.ruta==='string');
 })();
 }
 </script>

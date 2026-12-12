@@ -1,6 +1,6 @@
 // Service worker de Cuentas por cobrar: permite abrir la app sin internet.
 // Al cambiar la app, sube el número de versión para limpiar la caché vieja.
-const CACHE = 'cxc-v1';
+const CACHE = 'cxc-v2';
 const APP = [
   './',
   './index.html',
@@ -51,8 +51,8 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // Tipografías: primero la copia guardada
-  if (/^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
+  // Tipografías y lector de Excel: primero la copia guardada
+  if (/^fonts\.(googleapis|gstatic)\.com$|(^|\.)cdnjs\.cloudflare\.com$/.test(url.hostname)) {
     e.respondWith(caches.match(req).then(m => m || fetch(req).then(res => guardarEnCache(req, res))));
   }
 });
