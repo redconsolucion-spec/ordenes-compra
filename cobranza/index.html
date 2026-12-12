@@ -107,7 +107,7 @@ kbd{font-family:var(--font-num);font-size:12px;opacity:.75;margin-left:4px}
 .fkey--primary{background:var(--accent)}.fkey--primary:hover{background:#24806b}
 /* modales */
 .modal{position:fixed;inset:0;background:rgba(28,35,31,.45);display:grid;place-items:center;z-index:100;padding:16px}
-.modal{grid-template-columns:minmax(0,1fr);justify-items:center}.modal[hidden]{display:none}.pasos{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.modal{grid-template-columns:minmax(0,1fr);justify-items:center}.modal[hidden]{display:none}.diag summary{cursor:pointer;font-size:12px;color:var(--ink-soft)}.diag pre{white-space:pre-wrap;font-family:var(--font-mono);font-size:11px;background:var(--bg);padding:8px;border-radius:6px;margin:6px 0 0}.pasos{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:14px}
 .modal__card{background:var(--surface);border-radius:14px;padding:24px;width:440px;max-width:100%;max-height:calc(100vh - 32px);overflow:auto;display:flex;flex-direction:column;gap:12px}
 .modal__card--wide{width:640px}.modal__card--xl{width:1040px}
 .vr{display:grid;grid-template-columns:28px minmax(0,1.5fr) 96px 96px 96px 96px 100px minmax(0,1.2fr);gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
@@ -788,7 +788,24 @@ window.addEventListener('appinstalled',()=>{promptInstalar=null;$('#btnInstalar'
 function pasosInstalar(){
   const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   modal(`<h3>Instalar en tu celular</h3>${ios?`<ol class="pasos"><li>Abre esta página en <b>Safari</b>.</li><li>Toca el botón <b>Compartir</b> (el cuadro con la flecha hacia arriba).</li><li>Elige <b>Agregar a pantalla de inicio</b> y luego <b>Agregar</b>.</li></ol>`:`<ol class="pasos"><li>Toca el menú <b>⋮</b> de Chrome (arriba a la derecha).</li><li>Elige <b>Agregar a la pantalla principal</b> (o <b>Instalar app</b>, si aparece).</li><li>Si te pregunta, elige <b>Instalar</b> en lugar de <i>Crear acceso directo</i>.</li></ol><p>Si en el menú no aparece la opción, usa la página unos segundos, toca cualquier parte y vuelve a intentarlo: Chrome a veces tarda en ofrecerla.</p>`}
+  <details class="diag"><summary>Datos para revisar el problema</summary><pre id="diag">Revisando…</pre></details>
   <div class="modal__actions"><button class="btn-cobrar" data-act="cancel">Entendido</button></div>`,null);
+  diagnostico().then(t=>{const d=$('#diag');if(d)d.textContent=t}).catch(e=>{const d=$('#diag');if(d)d.textContent='Error: '+e});
+}
+/* Lo que Chrome revisa para dejar instalar; sirve para mandar una captura si no aparece la opción */
+async function diagnostico(){
+  const L=[],ok=b=>b?'sí':'NO';
+  L.push('Navegador: '+(navigator.userAgent.match(/(Chrome|CriOS|Firefox|SamsungBrowser|EdgA|OPR)\/[\d.]+/)||['?'])[0]+(/; wv\)/.test(navigator.userAgent)?' (navegador dentro de otra app)':''));
+  L.push('Abierta como app: '+ok(esApp()));
+  L.push('Chrome ofreció instalar: '+ok(!!promptInstalar));
+  L.push('Conexión segura: '+ok(location.protocol==='https:'));
+  try{const reg=await navigator.serviceWorker.getRegistration();L.push('Service worker: '+(reg?reg.scope.replace(location.origin,'')+' · '+(reg.active?'activo':'instalando'):'NO'));
+    L.push('Controla la página: '+(navigator.serviceWorker.controller?navigator.serviceWorker.controller.scriptURL.replace(location.origin,''):'NO'))}catch(e){L.push('Service worker: error '+e.message)}
+  try{const href=document.querySelector('link[rel=manifest]').href,res=await fetch(href,{cache:'no-store'}),m=await res.json();L.push('Manifest: '+res.status+' · '+m.name+' · '+m.display);
+    for(const ic of m.icons||[]){const u=new URL(ic.src,href);const i=await new Promise(ok=>{const im=new Image();im.onload=()=>ok(im.naturalWidth+'x'+im.naturalHeight);im.onerror=()=>ok('NO CARGA');im.src=u});L.push('  ícono '+ic.sizes+' '+(ic.purpose||'')+': '+i)}}catch(e){L.push('Manifest: NO ('+e.message+')')}
+  try{if(navigator.getInstalledRelatedApps){const a=await navigator.getInstalledRelatedApps();L.push('Apps relacionadas instaladas: '+a.length)}}catch(e){}
+  L.push('Pantalla: '+screen.width+'x'+screen.height);
+  return L.join('\n');
 }
 $('#btnInstalar').addEventListener('click',async()=>{
   if(!promptInstalar){pasosInstalar();return}

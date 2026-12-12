@@ -32,5 +32,5 @@ App aparte para la cobranza de clientes de ruta. Trabaja **por visita**, igual q
 |---|---|
 | `cobranza/index.html` | Toda la app de cobranza (HTML, estilos y código) |
 | `cobranza/manifest.webmanifest` | Nombre, ícono y colores al instalarla |
-| `cobranza/sw.js` | La guarda para usarla sin internet. Al cambiar `cobranza/index.html`, sube `CACHE` (`cxc-v3` → `cxc-v4`) |
+| `cobranza/sw.js` | La guarda para usarla sin internet. Al cambiar `cobranza/index.html`, sube `CACHE` (`cxc-v4` → `cxc-v5`) |
 | `cobranza/icons/` | Íconos de la app de cobranza |

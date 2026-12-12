@@ -1,6 +1,6 @@
 // Service worker de Cuentas por cobrar: permite abrir la app sin internet.
 // Al cambiar la app, sube el número de versión para limpiar la caché vieja.
-const CACHE = 'cxc-v3';
+const CACHE = 'cxc-v4';
 const APP = [
   './',
   './index.html',
