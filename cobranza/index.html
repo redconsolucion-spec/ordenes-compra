@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cuentas por cobrar</title>
+<meta name="theme-color" content="#164F42">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-48.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cobranza">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&family=Space+Mono&display=swap" rel="stylesheet">
 <style>
@@ -141,6 +147,7 @@ kbd{font-family:var(--font-num);font-size:12px;opacity:.75;margin-left:4px}
     <div class="topbar__info-item" style="cursor:default"><span>Clientes con saldo</span><strong id="iCon">—</strong></div>
     <div class="topbar__info-item" style="cursor:default"><span>Fecha</span><strong id="iFecha"></strong></div>
   </div>
+  <button class="btn-cobrar" id="btnInstalar" hidden style="padding:8px 14px;min-height:36px;font-size:13px">Instalar app</button>
   <div class="topbar__status" id="status"><span class="dot warn"></span> Conectando…</div>
 </header>
 
@@ -477,6 +484,19 @@ document.addEventListener('click',e=>{
 });
 $('#q').addEventListener('input',e=>{S.q=e.target.value;if(A)renderList()});
 $('#orden').addEventListener('change',e=>{S.orden=e.target.value;if(A)renderList()});
+
+/* ---------- instalar como app ---------- */
+let promptInstalar=null;
+const esApp=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptInstalar=e;if(!esApp())$('#btnInstalar').hidden=false});
+window.addEventListener('appinstalled',()=>{promptInstalar=null;$('#btnInstalar').hidden=true;toast('App instalada en tu pantalla de inicio')});
+$('#btnInstalar').addEventListener('click',async()=>{
+  if(!promptInstalar)return;
+  promptInstalar.prompt();try{await promptInstalar.userChoice}catch(e){}
+  promptInstalar=null;$('#btnInstalar').hidden=true;
+});
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))
+  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 
 /* ---------- arranque ---------- */
 const status=(c,t)=>{$('#status').innerHTML=`<span class="dot ${c}"></span> ${t}`};

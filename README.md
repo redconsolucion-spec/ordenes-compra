@@ -22,7 +22,7 @@ App web para hacer órdenes de compra a proveedores desde el celular: catálogo 
 
 ## Cuentas por cobrar (`cobranza/`)
 
-App aparte para la cobranza de clientes de ruta: clientes, rutas con cobrador y orden de visita, cargos y abonos, antigüedad de saldos, hoja de cobro y recordatorio por WhatsApp (enlace `wa.me`). Se abre en `cobranza/` dentro de este mismo sitio.
+App aparte para la cobranza de clientes de ruta: clientes, rutas con cobrador y orden de visita, cargos y abonos, antigüedad de saldos, hoja de cobro y recordatorio por WhatsApp (enlace `wa.me`). Se abre en `cobranza/` dentro de este mismo sitio y se instala como app aparte, con su propio ícono (botón **Instalar app** arriba, o el menú del navegador).
 
 - Los datos se guardan solo en el navegador de cada equipo (clave `cxc_pdv`), separados de los de órdenes de compra. Respáldalos con **F9 Copiar CSV**.
 - Teclas: Esc limpiar filtros · F1 buscar · F2 cliente nuevo · F3 abono · F4 cargo · F5 recordatorio · F6 rutas · F7 elegir ruta · F8 hoja de cobro · F9 CSV · F10 editar cliente.
@@ -30,3 +30,6 @@ App aparte para la cobranza de clientes de ruta: clientes, rutas con cobrador y 
 | Archivo | Qué es |
 |---|---|
 | `cobranza/index.html` | Toda la app de cobranza (HTML, estilos y código) |
+| `cobranza/manifest.webmanifest` | Nombre, ícono y colores al instalarla |
+| `cobranza/sw.js` | La guarda para usarla sin internet. Al cambiar `cobranza/index.html`, sube `CACHE` (`cxc-v1` → `cxc-v2`) |
+| `cobranza/icons/` | Íconos de la app de cobranza |
